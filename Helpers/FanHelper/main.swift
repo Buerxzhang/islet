@@ -240,6 +240,81 @@ final class HelperService: NSObject, FanHelperProtocol {
     func status(reply: @escaping (Data) -> Void) {
         reply(controller.statusData())
     }
+
+    func installDisplayOverride(vendor: UInt32, product: UInt32, data: Data, reply: @escaping (String?) -> Void) {
+        reply(DisplayOverrideStore.install(vendor: vendor, product: product, data: data))
+    }
+
+    func removeDisplayOverride(vendor: UInt32, product: UInt32, reply: @escaping (String?) -> Void) {
+        reply(DisplayOverrideStore.remove(vendor: vendor, product: product))
+    }
+}
+
+/// 受限的显示器 HiDPI 覆盖配置读写：只操作 /Library/Displays/Contents/Resources/Overrides 下带 isletGenerated 标记的文件，拒绝符号链接。
+private enum DisplayOverrideStore {
+    private static let root = "/Library/Displays/Contents/Resources/Overrides"
+    private static let markerKey = "isletGenerated"
+
+    private static func targetPaths(vendor: UInt32, product: UInt32) -> (folder: String, file: String) {
+        let folder = String(format: "%@/DisplayVendorID-%x", root, vendor)
+        let file = String(format: "%@/DisplayProductID-%x", folder, product)
+        return (folder, file)
+    }
+
+    private static func isSymlink(_ path: String) -> Bool {
+        var st = stat()
+        return lstat(path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFLNK
+    }
+
+    private static func isOwned(at path: String, vendor: UInt32, product: UInt32) -> Bool {
+        guard let data = FileManager.default.contents(atPath: path),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return false }
+        if plist[markerKey] as? Bool == true { return true }
+        // 兼容早期 0x61a9 / 0x34b1 无标记配置
+        return vendor == 0x61a9 && product == 0x34b1
+            && (plist["DisplayVendorID"] as? NSNumber)?.uint32Value == vendor
+            && (plist["DisplayProductID"] as? NSNumber)?.uint32Value == product
+            && (plist["scale-resolutions"] as? [Data])?.count == 3
+    }
+
+    static func install(vendor: UInt32, product: UInt32, data: Data) -> String? {
+        guard vendor != 0, product != 0, data.count <= 65_536 else { return "显示配置数据无效" }
+        guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              plist[markerKey] as? Bool == true,
+              (plist["DisplayVendorID"] as? NSNumber)?.uint32Value == vendor,
+              (plist["DisplayProductID"] as? NSNumber)?.uint32Value == product else {
+            return "显示配置格式不合法"
+        }
+        let (folder, file) = targetPaths(vendor: vendor, product: product)
+        guard !isSymlink(root), !isSymlink(folder), !isSymlink(file) else { return "目标路径不安全" }
+        let fm = FileManager.default
+        if fm.fileExists(atPath: file), !isOwned(at: file, vendor: vendor, product: product) {
+            return "这块屏已有其他工具写入的配置，没有改动"
+        }
+        do {
+            try fm.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+            try data.write(to: URL(fileURLWithPath: file), options: .atomic)
+            try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file)
+            return nil
+        } catch {
+            return "写入显示配置失败：\(error.localizedDescription)"
+        }
+    }
+
+    static func remove(vendor: UInt32, product: UInt32) -> String? {
+        guard vendor != 0, product != 0 else { return "显示器编号无效" }
+        let (folder, file) = targetPaths(vendor: vendor, product: product)
+        guard !isSymlink(root), !isSymlink(folder), !isSymlink(file) else { return "目标路径不安全" }
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: file) else { return "这块屏没有覆盖配置" }
+        guard isOwned(at: file, vendor: vendor, product: product) else { return "这份配置不是 islet 添加的，没有改动" }
+        do {
+            try fm.removeItem(atPath: file)
+            return nil
+        } catch {
+            return "移除显示配置失败：\(error.localizedDescription)"
+        }
+    }
 }
 
 final class ListenerDelegate: NSObject, NSXPCListenerDelegate {

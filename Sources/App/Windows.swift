@@ -71,9 +71,9 @@ final class WindowManager {
 
 /// 设置窗口的分页（左侧导航）。
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case menuBar, music, metrics, fan, bluetooth, extensions, general, about
-    /// 左侧导航分组：灵动岛和它的各个模块 / 其他功能 / 关于，组间画分隔线
-    static let groups: [[SettingsPage]] = [[.menuBar, .music, .metrics, .fan, .bluetooth], [.extensions, .general], [.about]]
+    case menuBar, music, metrics, fan, bluetooth, reminders, displays, mouse, general, about
+    /// 左侧导航分组：灵动岛与监控 / 实用工具 / 应用，组间画分隔线
+    static let groups: [[SettingsPage]] = [[.menuBar, .music, .metrics, .fan, .bluetooth], [.reminders, .displays, .mouse], [.general, .about]]
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -82,7 +82,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .metrics: return "系统指标"
         case .fan: return "风扇"
         case .bluetooth: return "蓝牙电量"
-        case .extensions: return "扩展功能"
+        case .reminders: return "专注与健康"
+        case .displays: return "显示器"
+        case .mouse: return "鼠标"
         case .general: return "通用"
         case .about: return "关于"
         }
@@ -94,7 +96,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .metrics: return "gauge.with.dots.needle.33percent"
         case .fan: return "fan"
         case .bluetooth: return BluetoothGlyph.name
-        case .extensions: return "puzzlepiece.extension"
+        case .reminders: return "timer"
+        case .displays: return "display"
+        case .mouse: return "computermouse.fill"
         case .general: return "gearshape"
         case .about: return "info.circle"
         }
@@ -106,7 +110,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .metrics: return Color(hex: 0x30D158)
         case .fan: return Color(hex: 0x30B0C7)
         case .bluetooth: return Color(hex: 0x0A84FF)
-        case .extensions: return Color(hex: 0xBF5AF2)
+        case .reminders: return Color(hex: 0xFF9F0A)
+        case .displays: return Color(hex: 0xBF5AF2)
+        case .mouse: return Color(hex: 0x0A84FF)
         case .general: return Color(hex: 0x8E8E93)
         case .about: return Color(hex: 0xFF9F0A)
         }
@@ -151,16 +157,18 @@ final class SettingsModel: ObservableObject {
         case "music": return SpectrumController.isEnabled
         case "metrics": return Metric.groupShown
         case "bluetooth": return SoundController.showsBluetoothItem
+        case "tools": return QuickControlsController.isEnabled
         case "network": return SpeedSetting.direction.selection != 2
         default: return Self.metricSetting(id).map { $0.selection == 0 } ?? false
         }
     }
 
-    /// 能不能关掉这一项：岛上至少留一项（音乐、蓝牙、任一指标都算），全关胶囊会整个消失。
+    /// 能不能关掉这一项：快捷控制常驻不可关闭；岛上至少留一项。
     /// 指标整组关掉时，单项指标不算在岛上。
     func canTurnOff(_ id: String) -> Bool {
+        if id == "tools" { return false }
         let shown = islandOrder.filter { isVisible($0) && (Self.modules.contains($0) || Metric.groupShown) }
-        if id == "metrics" { return shown.contains { $0 == "music" || $0 == "bluetooth" } }
+        if id == "metrics" { return shown.contains { $0 == "music" || $0 == "bluetooth" || $0 == "tools" } }
         return shown.contains { $0 != id }
     }
 
@@ -172,6 +180,8 @@ final class SettingsModel: ObservableObject {
         case "bluetooth":
             UserDefaults.standard.set(on, forKey: "bluetoothItem")
             SoundController.shared.startBluetoothItem()
+        case "tools":
+            QuickControlsController.shared.setEnabled(on)
         case "network":
             select(.direction, on ? (UserDefaults.standard.object(forKey: "networkLastMode") as? Int ?? 0) : 2)
         default:
@@ -189,8 +199,8 @@ final class SettingsModel: ObservableObject {
         defaults.removeObject(forKey: "metricOrder")
         for setting in Metric.allCases.map(\.setting) where setting != .direction { defaults.removeObject(forKey: setting.key) }
         islandOrder = IslandOrder.items
-        // 音乐、蓝牙、网速默认都显示；网速沿用原来的显示方式
-        for id in ["music", "bluetooth", "network"] where !isVisible(id) { setVisible(id, true) }
+        // 音乐、蓝牙、快捷控制、网速默认都显示；网速沿用原来的显示方式
+        for id in ["music", "bluetooth", "tools", "network"] where !isVisible(id) { setVisible(id, true) }
         onChange(.cpuItem)
         onMetricOrder()
         refresh()
@@ -200,7 +210,7 @@ final class SettingsModel: ObservableObject {
         Metric.allCases.first { "\($0)" == id }?.setting
     }
     /// 模块（各成一个小胶囊）和“系统指标”里的指标，各自排序。
-    static let modules = ["music", "metrics", "bluetooth"]
+    static let modules = ["music", "metrics", "bluetooth", "tools"]
     var moduleOrder: [String] { IslandOrder.modules(islandOrder) }
     var metricOrder: [String] { islandOrder.filter { !Self.modules.contains($0) } }
     /// 被拖动项所在的组。分体时模块只和模块换位置、指标只和指标换；合体时所有项一起任意排。
@@ -297,6 +307,7 @@ struct SettingsView: View {
     @ObservedObject var fanClient = FanHelperClient.shared
     @ObservedObject var smoothScroll = SmoothScrollController.shared
     @ObservedObject var displays = DisplayManager.shared
+    @ObservedObject var timers = FocusTimerManager.shared
     @ObservedObject var updater = Updater.shared
     /// 走查用：不包 ScrollView（离屏渲染画不出滚动视图的内容）。
     var flat = false
@@ -366,7 +377,7 @@ struct SettingsView: View {
         .metrics: [("帧率", "是前台窗口所在屏幕每秒画面变化的次数，画面静止时会变低。")],
         .fan: [("调速", "通过未公开的接口实现，系统升级后可能失效。转速有安全下限，退出 islet 或电脑睡眠时会交还系统。遇到异常，请把调速策略切回「自动」或卸载组件。")],
         .bluetooth: [("电量", "由系统读取蓝牙设备上报的电量。各设备的协议不同，部分设备可能读不到或不准。")],
-        .extensions: [("HiDPI", "需要输入管理员密码写入系统配置，并且要显示器支持。打开后如果显示异常，请关掉它。")],
+        .displays: [("HiDPI", "需要输入管理员密码写入系统配置，并且要显示器支持。打开后如果显示异常，请关掉它。")],
     ]
 
     @ViewBuilder private func pageNotes(_ p: Palette, _ notes: [(String, String)]) -> some View {
@@ -396,7 +407,9 @@ struct SettingsView: View {
                 section(p, "帧率") { fpsDetail(p) }
             case .fan: section(p, "调速") { fanDetail(p) }
             case .bluetooth: bluetoothPage(p)
-            case .extensions: extensionsPage(p)
+            case .reminders: remindersSection(p)
+            case .displays: displaysSection(p)
+            case .mouse: mousePage(p)
             case .about: aboutPage(p)
             }
             pageNotes(p, Self.notes[model.page] ?? [])
@@ -518,14 +531,13 @@ struct SettingsView: View {
                     .frame(width: SettingsLayout.control)
             }
             divider(p)
-            // 样式：胶囊底色；玻璃只在悬浮时可用（菜单栏里会透出系统的按下高亮），不悬浮时置灰、按黑色画
-            row(p, "样式", AppDelegate.floatsIsland ? nil : "「玻璃」仅在悬浮模式生效",
+            // 样式：胶囊底色；玻璃仅在悬浮模式可选，透明仅在菜单栏模式可选
+            row(p, "样式", "「渐变」未播时为深蓝，播歌时随封面变色",
                 icon: "paintpalette", tint: Color(hex: 0xFF9F0A)) {
-                // 不悬浮时选着“玻璃”就显示成实际在用的“渐变”；保存的仍是玻璃，再悬浮时自动回到玻璃
                 let stored = SpectrumLook.current.backdrop
-                Segmented(options: SpectrumLook.Backdrop.allCases.map { ($0, $0.label) },
-                          selection: !AppDelegate.floatsIsland && stored == .glass ? .gradient : stored,
-                          disabled: AppDelegate.floatsIsland ? [] : [.glass]) { value in
+                let available = SpectrumLook.Backdrop.available(floating: AppDelegate.floatsIsland)
+                Segmented(options: available.map { ($0, $0.label) },
+                          selection: stored.effective(floating: AppDelegate.floatsIsland)) { value in
                     var look = SpectrumLook.current
                     look.backdrop = value
                     SpectrumController.shared.setLook(look)
@@ -667,6 +679,7 @@ struct SettingsView: View {
         case "music": return ("音乐", nil, "waveform", Color(hex: 0xFF375F))
         case "metrics": return ("系统指标", nil, "gauge.with.dots.needle.33percent", Color(hex: 0x30D158))
         case "bluetooth": return ("蓝牙电量", nil, BluetoothGlyph.name, Color(hex: 0x0A84FF))
+        case "tools": return ("快捷控制", "可拖动排序", "capsule.portrait", Color(hex: 0x0096D6))
         case "network": return ("网速", nil, "arrow.up.arrow.down", Color(hex: 0x0A84FF))
         default:
             let setting = SettingsModel.metricSetting(id)
@@ -685,9 +698,17 @@ struct SettingsView: View {
         let expandable = module && id == "metrics"
         let open = model.expanded.contains("metrics")
         let shownCount = Metric.allCases.filter { model.isVisible("\($0)") }.count
+        let iconSize: CGFloat = module ? 30 : 22
         return HStack(spacing: 10) {
-            IconTile(symbol: info.icon, tint: info.tint, size: module ? 30 : 22)
-                .opacity(on ? 1 : 0.45)
+            if id == "tools" {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: iconSize, height: iconSize)
+            } else {
+                IconTile(symbol: info.icon, tint: info.tint, size: iconSize)
+                    .opacity(on ? 1 : 0.45)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(info.title).font(Typo.settingsBody).foregroundStyle(on ? p.text : p.text3)
@@ -700,15 +721,24 @@ struct SettingsView: View {
                 else if module, let subtitle = info.subtitle { Text(subtitle).font(Typo.settingsCaption).foregroundStyle(p.text3) }
             }
             Spacer(minLength: 8)
-            // 最后一项不能关（开关变灰），免得胶囊整个消失
-            let locked = on && !model.canTurnOff(id)
-            Toggle2(isOn: on) { value in
-                model.setVisible(id, value)
-                model.onMetricOrder()
+            if id == "tools" {
+                Text("常驻")
+                    .font(Typo.settingsCaption)
+                    .foregroundStyle(p.text3)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(p.text.opacity(0.06)))
+            } else {
+                // 最后一项不能关（开关变灰），免得胶囊整个消失
+                let locked = on && !model.canTurnOff(id)
+                Toggle2(isOn: on) { value in
+                    model.setVisible(id, value)
+                    model.onMetricOrder()
+                }
+                .disabled(locked)
+                .opacity(locked ? 0.45 : 1)
+                .help(locked ? "至少留一项" : "")
             }
-            .disabled(locked)
-            .opacity(locked ? 0.45 : 1)
-            .help(locked ? "至少留一项" : "")
             Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .medium)).foregroundStyle(p.text3)
                 .frame(width: 28, height: 30)
                 .help("按住拖动调整顺序")
@@ -1032,7 +1062,7 @@ struct SettingsView: View {
         return (metric.symbol, metric.tint)
     }
 
-    @ViewBuilder private func extensionsPage(_ p: Palette) -> some View {
+    @ViewBuilder private func mousePage(_ p: Palette) -> some View {
         section(p, "鼠标滚动") {
             // 只在异常时说明（需要权限、被其他工具占用等）
             row(p, "平滑滚动", [.off, .active].contains(smoothScroll.state) ? nil : smoothScroll.state.description, icon: "computermouse.fill", tint: Color(hex: 0x0A84FF)) {
@@ -1063,7 +1093,71 @@ struct SettingsView: View {
                 }
             }
         }
-        displaysSection(p)
+    }
+
+    private func remindersSection(_ p: Palette) -> some View {
+        section(p, "护眼、久坐与番茄钟") {
+            row(p, "护眼提醒（20-20-20）", "每间隔一段时间提醒远眺 20 秒", icon: "eye.fill", tint: Color(hex: 0x30D158)) {
+                Toggle2(isOn: timers.eyeCareEnabled) { timers.eyeCareEnabled = $0 }
+            }
+            if timers.eyeCareEnabled {
+                divider(p)
+                row(p, "护眼间隔", nil, icon: "clock", tint: Color(hex: 0x30D158)) {
+                    HStack(spacing: 8) {
+                        Segmented(options: [(20, "20 分"), (30, "30 分"), (45, "45 分")],
+                                  selection: timers.eyeCareIntervalMinutes) { timers.eyeCareIntervalMinutes = $0 }
+                            .frame(width: 156)
+                        PlainButton(title: "测试") { timers.triggerPreview(.eyeCare) }
+                            .fixedSize()
+                    }
+                    .fixedSize()
+                }
+            }
+            divider(p)
+            row(p, "久坐提醒", "连续使用电脑到达设定时长时提醒起身", icon: "figure.walk", tint: Color(hex: 0x0A84FF)) {
+                Toggle2(isOn: timers.sedentaryEnabled) { timers.sedentaryEnabled = $0 }
+            }
+            if timers.sedentaryEnabled {
+                divider(p)
+                row(p, "久坐间隔", nil, icon: "clock", tint: Color(hex: 0x0A84FF)) {
+                    HStack(spacing: 8) {
+                        Segmented(options: [(30, "30 分"), (45, "45 分"), (60, "60 分")],
+                                  selection: timers.sedentaryIntervalMinutes) { timers.sedentaryIntervalMinutes = $0 }
+                            .frame(width: 156)
+                        PlainButton(title: "测试") {
+                            timers.triggerPreview(.sedentary(minutes: timers.sedentaryIntervalMinutes))
+                        }
+                        .fixedSize()
+                    }
+                    .fixedSize()
+                }
+            }
+            divider(p)
+            row(p, "番茄钟专注时长", nil, icon: "timer", tint: Color(hex: 0xFF9F0A)) {
+                Segmented(options: [(25, "25 分"), (35, "35 分"), (45, "45 分")],
+                          selection: timers.pomodoroWorkMinutes) { timers.pomodoroWorkMinutes = $0 }
+                    .frame(width: SettingsLayout.control)
+            }
+            divider(p)
+            row(p, "番茄钟休息时长", nil, icon: "leaf.fill", tint: Color(hex: 0x30D158)) {
+                Segmented(options: [(5, "5 分"), (10, "10 分"), (15, "15 分")],
+                          selection: timers.pomodoroBreakMinutes) { timers.pomodoroBreakMinutes = $0 }
+                    .frame(width: SettingsLayout.control)
+            }
+            divider(p)
+            row(p, "专注时自动保持唤醒", "番茄专注期间不自动锁屏，结束后恢复", icon: "cup.and.saucer.fill", tint: Color(hex: 0xFF9F0A)) {
+                Toggle2(isOn: timers.pomodoroKeepAwake) { timers.pomodoroKeepAwake = $0 }
+            }
+            divider(p)
+            row(p, "到点提示音", "关闭后仅在灵动岛下方静默弹出卡片", icon: "speaker.wave.2.fill", tint: Color(hex: 0xBF5AF2)) {
+                Toggle2(isOn: timers.soundEnabled) { timers.soundEnabled = $0 }
+            }
+            divider(p)
+            Text("锁屏、休眠或离开电脑 3 分钟以上会自动重置护眼与久坐计时。")
+                .font(Typo.settingsCaption)
+                .foregroundStyle(p.text3)
+                .padding(.vertical, 8)
+        }
     }
 
     // MARK: 显示器
@@ -1291,12 +1385,14 @@ struct SettingsView: View {
     }
 
     private func setHiDPI(_ on: Bool, on display: DisplayManager.Display) {
+        let prefix = FanHelperClient.shared.isReady ? "" : "需要输入管理员密码，"
         if on {
             confirmAlert("为 \(display.name) 开启 HiDPI？",
-                         "需要输入管理员密码，为这块屏写一份显示配置，补上系统没有的 HiDPI 档位（只写入或删除 islet 自己的配置）。开启后屏幕会断开再接上一次，然后切到推荐的大小。随时可以关掉。") { displays.addHiDPI(display) }
+                         "\(prefix)为这块屏写一份显示配置，补上系统没有的 HiDPI 档位（只写入或删除 islet 自己的配置）。开启后屏幕会断开再接上一次，然后切到推荐的大小。随时可以关掉。") { displays.addHiDPI(display) }
         } else {
+            let removePrefix = FanHelperClient.shared.isReady ? "" : "需要输入管理员密码。"
             confirmAlert("关闭 \(display.name) 的 HiDPI？",
-                         "需要输入管理员密码。关闭后这块屏会断开再接上一次，回到系统自带的分辨率。") { displays.removeHiDPI(display) }
+                         "\(removePrefix)关闭后这块屏会断开再接上一次，回到系统自带的分辨率。") { displays.removeHiDPI(display) }
         }
     }
 

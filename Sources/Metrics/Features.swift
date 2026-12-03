@@ -32,13 +32,36 @@ enum ProcessControl {
     static func owned(_ identity: String, _ pids: [Int32]) -> [Int32] {
         let uid = getuid()
         var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let isWindows = PanelModel.isWindowsPath(identity) || identity.contains("\\")
+        let expectedBase = identity.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last?.lowercased()
         return pids.filter { pid in
             var info = proc_bsdshortinfo()
             let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
             guard pid > 0, proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size) == size, info.pbsi_uid == uid,
                   proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
-            return AppIdentityResolver.identity(forPath: String(cString: path)) == identity
+            let realPath = String(cString: path)
+            if AppIdentityResolver.identity(forPath: realPath) == identity { return true }
+            guard isWindows, !isProtected(realPath), let argv0 = processArgv0(pid) else { return false }
+            if argv0 == identity { return true }
+            let actualBase = argv0.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last?.lowercased()
+            return expectedBase != nil && actualBase == expectedBase
         }
+    }
+
+    /// 读取进程启动时的 argv[0]（Wine 进程会把 Windows 路径或 .exe 名称写在这里）。
+    private static func processArgv0(_ pid: Int32) -> String? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 4 else { return nil }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return nil }
+        var index = 4
+        while index < size, buffer[index] != 0 { index += 1 }
+        while index < size, buffer[index] == 0 { index += 1 }
+        let start = index
+        while index < size, buffer[index] != 0 { index += 1 }
+        guard index > start else { return nil }
+        return String(bytes: buffer[start..<index], encoding: .utf8)
     }
 
     /// 排行里是否显示“结束”按钮。
@@ -92,9 +115,11 @@ final class KeepAwake: ObservableObject {
 
     @Published private(set) var duration: Duration = .off
     @Published private(set) var until: Date?
-    @Published private(set) var keepDisplayOn = UserDefaults.standard.bool(forKey: "keepAwakeDisplay")
+    private var pomodoroHold = false
     private var assertion: IOPMAssertionID = 0
     private var timer: Timer?
+
+    private init() {}
 
     var isActive: Bool { duration != .off }
 
@@ -105,12 +130,50 @@ final class KeepAwake: ObservableObject {
         return String(format: "剩余 %d:%02d:%02d", remaining / 3600, remaining / 60 % 60, remaining % 60)
     }
 
-    /// 选“一直”时记住，下次启动 islet 自动恢复（沿用原来“启动时保持唤醒”的偏好键）。
+    /// 选“一直”或定时时记住，下次重启 islet 未到期时自动恢复。
     func set(_ duration: Duration) {
         self.duration = duration
-        UserDefaults.standard.set(duration == .always, forKey: "keepAwakeOnLaunch")
+        let defaults = UserDefaults.standard
+        defaults.set(duration == .always, forKey: "keepAwakeOnLaunch")
         until = duration.seconds.map { Date(timeIntervalSinceNow: $0) }
+        if let until {
+            defaults.set(duration.rawValue, forKey: "keepAwakeDurationRaw")
+            defaults.set(until.timeIntervalSince1970, forKey: "keepAwakeUntil")
+        } else {
+            defaults.removeObject(forKey: "keepAwakeDurationRaw")
+            defaults.removeObject(forKey: "keepAwakeUntil")
+        }
         apply()
+        startTimer()
+    }
+
+    func restore() {
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "keepAwakeOnLaunch") {
+            set(.always)
+            return
+        }
+        let raw = defaults.integer(forKey: "keepAwakeDurationRaw")
+        let savedUntil = defaults.double(forKey: "keepAwakeUntil")
+        guard let savedDuration = Duration(rawValue: raw), savedDuration.seconds != nil,
+              savedUntil > Date().timeIntervalSince1970 else {
+            defaults.removeObject(forKey: "keepAwakeDurationRaw")
+            defaults.removeObject(forKey: "keepAwakeUntil")
+            return
+        }
+        duration = savedDuration
+        until = Date(timeIntervalSince1970: savedUntil)
+        apply()
+        startTimer()
+    }
+
+    func setPomodoroHold(_ active: Bool) {
+        guard pomodoroHold != active else { return }
+        pomodoroHold = active
+        apply()
+    }
+
+    private func startTimer() {
         timer?.invalidate()
         timer = nil
         guard duration != .off else { return }
@@ -124,21 +187,14 @@ final class KeepAwake: ObservableObject {
         self.timer = timer
     }
 
-    func setKeepDisplayOn(_ on: Bool) {
-        keepDisplayOn = on
-        UserDefaults.standard.set(on, forKey: "keepAwakeDisplay")
-        apply()
-    }
-
     private func apply() {
         if assertion != 0 {
             IOPMAssertionRelease(assertion)
             assertion = 0
         }
-        guard duration != .off else { return }
-        // 系统睡眠断言：PreventUserIdleSystemSleep；屏幕常亮：PreventUserIdleDisplaySleep
-        let type = (keepDisplayOn ? "PreventUserIdleDisplaySleep" : "PreventUserIdleSystemSleep") as CFString
-        IOPMAssertionCreateWithName(type, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+        guard duration != .off || pomodoroHold else { return }
+        // PreventUserIdleDisplaySleep 同时阻止系统休眠与屏幕熄灭
+        IOPMAssertionCreateWithName("PreventUserIdleDisplaySleep" as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
                                     "islet：保持唤醒" as CFString, &assertion)
     }
 }

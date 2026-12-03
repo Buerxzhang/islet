@@ -112,7 +112,7 @@ final class PanelModel: ObservableObject {
         }
         let peak = apps.map { $0.values.reduce(0, +) }.max() ?? 0
         func makeRow(_ app: RankedApp, child: Bool = false) -> RankRowData {
-            let (name, icon) = AppIcons.shared.info(for: app.identity, metric: metric)
+            let (name, icon) = AppIcons.shared.info(for: app.identity, pids: app.pids, metric: metric)
             let total = app.values.reduce(0, +)
             return RankRowData(id: app.identity, name: child ? URL(fileURLWithPath: app.identity).lastPathComponent : name, icon: icon, values: app.values.map(format),
                                share: peak > 0 ? total / peak : 0, dim: total < 0.5,
@@ -137,10 +137,11 @@ final class AppIcons {
     static let shared = AppIcons()
     private var cache: [String: (String, NSImage)] = [:]
 
-    func info(for identity: String, metric: Metric) -> (String, NSImage) {
+    func info(for identity: String, pids: [Int32] = [], metric: Metric) -> (String, NSImage) {
         if let cached = cache[identity] { return cached }
         let gear = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil) ?? NSImage()
         let info: (String, NSImage)
+        var shouldCache = true
         if identity.hasSuffix(".app") {
             let url = URL(fileURLWithPath: identity)
             let values = try? url.resourceValues(forKeys: [.localizedNameKey])
@@ -150,13 +151,37 @@ final class AppIcons {
         } else if identity.hasPrefix("/") {
             info = (URL(fileURLWithPath: identity).lastPathComponent, gear)
         } else if PanelModel.isWindowsPath(identity) || identity.contains("\\") {
-            // Wine 等环境里的 Windows 程序：路径用 \ 或 / 分隔，只显示文件名
-            info = (String(identity.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last ?? Substring(identity)), gear)
+            // Wine 等环境里的 Windows 程序：优先提取 .exe 或宿主 .app 图标，拿不到用窗口图标区分系统齿轮
+            let name = String(identity.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last ?? Substring(identity))
+            if let icon = Self.windowsIcon(identity: identity, pids: pids) {
+                info = (name, Self.rasterize(icon))
+            } else {
+                let fallback = NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil) ?? gear
+                info = (name, fallback)
+                shouldCache = pids.isEmpty
+            }
         } else {
             info = (identity, gear)
         }
-        cache[identity] = info
+        if shouldCache { cache[identity] = info }
         return info
+    }
+
+    private static func windowsIcon(identity: String, pids: [Int32]) -> NSImage? {
+        let upper = identity.uppercased()
+        if (upper.hasPrefix("Z:\\") || upper.hasPrefix("Z:/")), identity.lowercased().hasSuffix(".exe") {
+            let macPath = "/" + identity.dropFirst(3).replacingOccurrences(of: "\\", with: "/")
+            if let icon = WindowsExecutable.info(path: macPath).icon { return icon }
+        }
+        var buf = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        for pid in pids where pid > 0 {
+            guard proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { continue }
+            let host = AppIdentityResolver.identity(forPath: String(cString: buf))
+            if host.hasSuffix(".app") {
+                return NSWorkspace.shared.icon(forFile: host)
+            }
+        }
+        return nil
     }
 
     /// 系统应用图标是多分辨率的图标表示，SwiftUI 离屏渲染遇到它会整体变暗；
@@ -277,7 +302,6 @@ struct PanelView: View {
                     rankingCard(p, limit: nil)
                 case .power:
                     batteryCard(p)
-                    keepAwakeCard(p)
                     rankingCard(p, limit: nil)
                 case .fps:
                     fpsNoteCard(p)
@@ -329,6 +353,12 @@ struct PanelView: View {
             .buttonStyle(.plain)
             .help("设置")
         }
+    }
+
+    private func openActivityMonitor() {
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.ActivityMonitor")
+            ?? URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
     // MARK: 主数据卡
@@ -534,12 +564,6 @@ struct PanelView: View {
         let kind = volume.isNetwork ? "网络共享" : "外接"
         guard let available = volume.available, let total = volume.total, total > 0 else { return kind }
         return "\(kind) · 可用 \(Self.bytes(Double(available))) / 共 \(Self.bytes(Double(total)))"
-    }
-
-    // MARK: 功耗：保持唤醒
-
-    private func keepAwakeCard(_ p: Palette) -> some View {
-        KeepAwakeCard()
     }
 
     // MARK: 温度宫格（风扇、温度面板）
@@ -895,8 +919,7 @@ struct PanelView: View {
             Text(model.footerNote ?? model.sampleMillis.map { "采样 \($0) ms" } ?? "")
                 .font(Typo.caption).foregroundStyle(model.footerNote == nil ? p.text3 : p.accentText)
             Spacer()
-            LinkButton(title: "诊断", muted: true, action: model.onDiagnostics).help("复制诊断信息")
-            LinkButton(title: "反馈", muted: true, action: Diagnostics.openIssue).help("在 GitHub 新建问题，自动附上诊断信息")
+            LinkButton(title: "活动监视器", muted: true, action: openActivityMonitor).help("打开系统活动监视器")
             LinkButton(title: "退出", muted: true, action: model.onQuit)
         }
         .padding(.top, 2)
@@ -961,13 +984,8 @@ struct KeepAwakeCard: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Segmented(options: KeepAwake.Duration.allCases.map { ($0, $0.label) },
                                   selection: keepAwake.duration) { keepAwake.set($0) }
-                        Text(keepAwake.duration == .always ? "电脑不自动睡眠，重启 islet 后也保持" : "电脑不自动睡眠，适合下载、渲染")
+                        Text(keepAwake.duration == .always ? "防睡眠且保持屏幕常亮，重启 islet 后也保持" : "防睡眠且保持屏幕常亮，适合下载、渲染或演示")
                             .font(Typo.caption).foregroundStyle(p.text3)
-                        HStack {
-                            Text("屏幕常亮").font(Typo.body).foregroundStyle(p.text)
-                            Spacer()
-                            Toggle2(isOn: keepAwake.keepDisplayOn) { keepAwake.setKeepDisplayOn($0) }
-                        }
                     }
                 }
             }

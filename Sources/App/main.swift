@@ -68,6 +68,8 @@ extension NSPopover {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// 蓝牙设备图像（画在灵动岛末尾）。
     private var bluetoothImage: NSImage?
+    /// 快捷控制图标 / 状态徽章（画在灵动岛里）。
+    private var toolsImage: NSImage?
     /// 合并显示时的“指标灵动岛”：一个菜单栏项画下所有指标（在各指标项之后创建，排在它们左边）。
     private lazy var islandView: MetricsIslandView = {
         let view = MetricsIslandView(frame: .zero)
@@ -92,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             button.target = self
             button.action = #selector(islandClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            (button.cell as? NSButtonCell)?.highlightsBy = []
             islandView.frame = button.bounds
             button.addSubview(islandView)
         }
@@ -507,6 +510,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         SoundController.shared.onBluetoothPanel = { [weak self] shown in self?.islandView.trailingSelected = shown }
         SoundController.shared.startBluetoothItem()
+        let quick = QuickControlsController.shared
+        quick.onIconChange = { [weak self] image in
+            self?.toolsImage = image
+            self?.applyToolsImage()
+        }
+        quick.onPopoverToggle = { [weak self] shown in self?.islandView.toolsSelected = shown }
+        quick.onOpenExtensionsSettings = { [weak self] in self?.openSettings(page: .menuBar) }
+        quick.onSetFloating = { [weak self] on in self?.settingsModel.onFloatingIsland(on) }
+        quick.onSetSplit = { [weak self] on in self?.settingsModel.setSplit(on) }
+        quick.onStyleChange = { [weak self] in
+            self?.settingsModel.onMetricOrder()
+            self?.settingsModel.refresh()
+        }
+        quick.onQuit = { NSApp.terminate(nil) }
+        toolsImage = quick.currentImage
+        applyToolsImage()
+
+        ReminderOverlayController.shared.anchorScreenRect = { [weak self] in
+            guard let self else { return nil }
+            let view = self.island.view
+            guard let win = view.window else { return nil }
+            let localRect = view.toolsFrame ?? view.bounds
+            let winRect = view.convert(localRect, to: nil)
+            return win.convertToScreen(winRect)
+        }
+        ReminderOverlayController.shared.anchorWindowLevel = { [weak self] in
+            self?.island.view.window?.level.rawValue ?? 0
+        }
+        FocusTimerManager.shared.onAlert = { alert in
+            ReminderOverlayController.shared.show(alert)
+        }
+        FocusTimerManager.shared.start()
         installMainMenu()
         popover.contentViewController = hosting
         popover.behavior = .transient
@@ -542,7 +577,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         UpdateWindow.shared.onSkip = { [weak self] in self?.settingsModel.update = .idle }
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { UpdateChecker.checkInBackground() }
         Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in UpdateChecker.checkInBackground() }
-        if UserDefaults.standard.bool(forKey: "keepAwakeOnLaunch") { KeepAwake.shared.set(.always) }
+        KeepAwake.shared.restore()
         // 系统不提供禁止 ⌘ 拖动菜单栏图标的接口：发现在菜单栏里 ⌘ 拖动后，自动把灵动岛放回最左
         NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [weak self] event in
             guard event.modifierFlags.contains(.command) else { return }
@@ -583,18 +618,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return (metric, image)
         }
         view.trailing = bluetoothImage
+        view.tools = toolsImage
         view.split = MetricsIslandView.splits
         let order = MetricsIslandView.splits ? IslandOrder.grouped(IslandOrder.items) : IslandOrder.items
         view.slots = order.compactMap { id -> MetricsIslandView.Slot? in
             switch id {
             case "music": return .audio
             case "bluetooth": return .trailing
+            case "tools": return .tools
             default: return Metric.allCases.first { "\($0)" == id }.map { .metric($0) }
             }
         }
         let controller = SpectrumController.shared
         view.backdrop = controller.islandBackdrop
-        view.glass = Self.floatsIsland && SpectrumLook.current.backdrop == .glass   // 玻璃只在悬浮时；在菜单栏里按黑色画
+        view.glass = Self.floatsIsland && SpectrumLook.current.backdrop.effective(floating: true) == .glass
         if let bars = controller.hostedBars {
             let barsWidth = bars.preferredWidth
             if view.audio?.view !== bars || view.audio?.width != barsWidth { view.audio = (bars, barsWidth) }
@@ -621,6 +658,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc private func islandClicked(_ sender: NSView) {
+        (sender as? NSStatusBarButton)?.highlight(false)
+        ReminderOverlayController.shared.dismiss()
         if let event = NSApp.currentEvent, event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
             popover.performClose(nil)
             showIslandMenu(from: sender, item: islandItemID(at: sender))
@@ -629,11 +668,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let window = sender.window else { return }
         let view = island.view
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        // 快捷控制入口：打开快捷控制面板
+        if let toolsRect = view.toolsFrame, toolsRect.contains(point) {
+            if popover.isShown || pendingMetric != nil { popover.close(); closePanel() }
+            SpectrumController.shared.closePanel()
+            SoundController.shared.closeBluetoothPanel()
+            QuickControlsController.shared.togglePanel(from: view, anchor: toolsRect)
+            return
+        }
+        QuickControlsController.shared.closePanel()
         // 末尾的蓝牙设备：打开蓝牙面板
         if let trailing = view.trailingFrame, trailing.contains(point) {
             if popover.isShown || pendingMetric != nil { popover.close(); closePanel() }
             SpectrumController.shared.closePanel()
-            SoundController.shared.toggleBluetoothPanel(from: sender, anchor: view.convert(trailing, to: sender))
+            SoundController.shared.toggleBluetoothPanel(from: view, anchor: trailing)
             return
         }
         SoundController.shared.closeBluetoothPanel()
@@ -643,7 +691,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 popover.close()
                 closePanel()
             }
-            SpectrumController.shared.hostClicked(sender, anchor: view.convert(audioRect, to: sender))
+            SpectrumController.shared.hostClicked(view, anchor: audioRect)
             return
         }
         SpectrumController.shared.closePanel()
@@ -657,6 +705,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// 蓝牙设备图像更新：画进灵动岛末尾。
     private func applyBluetoothImage() {
         if islandView.trailing !== bluetoothImage { updateIsland() }
+    }
+
+    private func applyToolsImage() {
+        if islandView.tools !== toolsImage { updateIsland() }
     }
 
     private func startRefreshTimer() {
@@ -1018,7 +1070,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let shownMetrics = shown.filter { !Self.isModule($0) }
         func canHide(_ id: String) -> Bool {
             guard shown.contains(id) || id == Self.metricsModule else { return true }
-            if id == Self.metricsModule { return false }
+            if id == Self.metricsModule || id == "tools" { return false }
             return Self.isModule(id) ? !shownMetrics.isEmpty : shownMetrics.count > 1
         }
         if let item, shown.contains(item) {
@@ -1042,7 +1094,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             showMenu.addItem(item)
         }
         showMenu.addItem(.sectionHeader(title: "模块"))
-        for id in ["music", Self.metricsModule, "bluetooth"] {
+        for id in ["music", Self.metricsModule, "bluetooth", "tools"] {
             let on = id == Self.metricsModule ? Metric.groupShown : shown.contains(id)
             entry(id, on, enabled: !on || canHide(id))
         }
@@ -1055,27 +1107,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         showItem.submenu = showMenu
         menu.addItem(showItem)
-        // 写成要切换到的那种形态 / 显示方式，不用勾选：分体时给“合并胶囊”，悬浮时给“在菜单栏显示”
-        let split = NSMenuItem(title: MetricsIslandView.splits ? "合并胶囊" : "分体胶囊", action: #selector(menuToggleSplit), keyEquivalent: "")
-        split.target = self
-        menu.addItem(split)
-        let floating = NSMenuItem(title: Self.floatsIsland ? "在菜单栏显示" : "悬浮显示", action: #selector(menuToggleFloating), keyEquivalent: "")
-        floating.target = self
-        menu.addItem(floating)
         // 悬浮时：自由拖动开着给“居中显示”（回到刘海 / 菜单栏正下方），关着给“自由拖动”
         if Self.floatsIsland {
             let free = NSMenuItem(title: Self.freeFloatingIsland ? "居中显示" : "自由拖动", action: #selector(menuToggleFreeFloating), keyEquivalent: "")
             free.target = self
             menu.addItem(free)
         }
-        // 应用本身：设置、关于（打开窗口的项带“…”）
+        // 应用本身：设置、退出
         menu.addItem(.separator())
         let settings = NSMenuItem(title: "设置…", action: #selector(menuOpenSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
-        let about = NSMenuItem(title: "关于 islet", action: #selector(menuOpenAbout), keyEquivalent: "")
-        about.target = self
-        menu.addItem(about)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "退出 islet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         return menu
@@ -1087,14 +1129,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let view = island.view
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         if let rect = view.trailingFrame, rect.contains(point) { return "bluetooth" }
+        if let rect = view.toolsFrame, rect.contains(point) { return "tools" }
         if let rect = view.audioRect, rect.contains(point) { return "music" }
         return view.metric(at: point).map { "\($0)" }
     }
 
     /// “系统指标”模块本身（整组开关）在菜单里的 id。
     private static let metricsModule = "metrics"
-    /// 模块：音乐、系统指标、蓝牙电量；其余 id 都是系统指标里的单项指标。
-    private static func isModule(_ id: String) -> Bool { ["music", metricsModule, "bluetooth"].contains(id) }
+    /// 模块：音乐、系统指标、蓝牙电量、快捷控制；其余 id 都是系统指标里的单项指标。
+    private static func isModule(_ id: String) -> Bool { ["music", metricsModule, "bluetooth", "tools"].contains(id) }
 
     private func isShownOnIsland(_ id: String) -> Bool {
         settingsModel.isVisible(id) && (Self.isModule(id) || Metric.groupShown)
@@ -1104,6 +1147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         switch id {
         case "music": return "音乐"
         case "bluetooth": return "蓝牙电量"
+        case "tools": return "快捷控制"
         case Self.metricsModule: return "系统指标"
         default: return SettingsModel.metricSetting(id)?.title ?? id
         }
@@ -1119,7 +1163,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             settingsModel.onMetricOrder()
         }
     }
-    @objc private func menuToggleSplit() { settingsModel.setSplit(!MetricsIslandView.splits) }
 
     private func showIslandMenu(from anchor: NSView, item: String? = nil) {
         SoundController.shared.closeBluetoothPanel()
@@ -1132,8 +1175,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc private func menuOpenSettings() { openSettings() }
-    @objc private func menuOpenAbout() { openSettings(page: .about) }
-    @objc private func menuToggleFloating() { setFloatingIsland(!Self.floatsIsland) }
     @objc private func menuToggleFreeFloating() { setFreeFloatingIsland(!Self.freeFloatingIsland) }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -1240,7 +1281,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if metric == .power { panel.battery = BatteryInfo.read() }
         if metric == .disk { panel.volumes = ExternalVolumes.list() }
         render(result, metric: metric)
-        popover.showAboveApps(relativeTo: anchor ?? button.bounds, of: button, preferredEdge: .minY)
+        if button === island.item.button {
+            let view = island.view
+            let rect = anchor.map { button.convert($0, to: view) } ?? view.bounds
+            popover.showAboveApps(relativeTo: rect, of: view, preferredEdge: .minY)
+        } else {
+            popover.showAboveApps(relativeTo: anchor ?? button.bounds, of: button, preferredEdge: .minY)
+        }
         guard popover.isShown else { shownMetric = nil; return }
         if anchor != nil { island.view.selected = metric }
         watchOutsideClicks()
@@ -1776,10 +1823,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if wants(.power) {
             record(.power, watts)
             let text = watts.map(Self.compactWatts) ?? "—"
-            // 保持唤醒期间，标签由 PWR 换成 AWAKE，一眼可见
-            let awake = KeepAwake.shared.isActive
-            setIcon(.power, key: "\(text)|\(awake)", value: awake ? "\(text)，保持唤醒中" : text) {
-                StatusIcons.labeled(awake ? "AWAKE" : "PWR", value: text, level: .normal, widest: "88W")
+            setIcon(.power, key: text, value: text) {
+                StatusIcons.labeled("PWR", value: text, level: .normal, widest: "88W")
             }
             heroes[.power] = HeroData(fraction: watts.map { $0 / peakWatts },
                                       value: watts.map { String(format: $0 >= 10 ? "%.0f" : "%.1f", $0) } ?? "—", unit: "W 功耗",

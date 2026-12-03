@@ -6,6 +6,7 @@ import Foundation
 // 单独成进程：写系统配置、重连屏幕都在这里做，出问题不会拖垮 islet 本身。
 //
 //   status <屏幕 ID>            输出 JSON：是否外接、是否已有覆盖配置、是否 islet 添加的
+//   generate <屏幕 ID>          生成 HiDPI 覆盖配置 plist 到标准输出（只读）
 //   install <屏幕 ID>           按这块屏的原生分辨率生成 HiDPI 档位，写入系统覆盖配置（需要管理员密码）
 //   remove <屏幕 ID>            删除 islet 添加的覆盖配置（需要管理员密码；别的工具写的不碰）
 //   reconnect <屏幕 ID>         用软件断开再接上这块屏，让新档位生效（需要另一块屏在用）
@@ -174,6 +175,18 @@ case "status":
         "sizes": (isOwned(id) ? sizesInOverride(id) : nativeSize(id).map(scaledSizes) ?? []).map { "\($0.width)×\($0.height)" },
     ]
     FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: payload))
+
+case "generate":
+    let id = display(arguments.dropFirst().first)
+    guard CGDisplayIsBuiltin(id) == 0 else { fail("内建屏幕已经有系统提供的缩放档位") }
+    let path = overridePath(id)
+    guard let native = nativeSize(id) else { fail("读不到这块屏的原生分辨率") }
+    let replacing = FileManager.default.fileExists(atPath: path)
+    guard !replacing || isOwned(id) else { fail("这块屏已有其他工具写入的配置，没有改动") }
+    let sizes = scaledSizes(native: native)
+    guard !sizes.isEmpty else { fail("这块屏的分辨率不适合添加 HiDPI 档位") }
+    let data = try overrideData(vendor: CGDisplayVendorNumber(id), product: CGDisplayModelNumber(id), sizes: sizes, marker: true)
+    FileHandle.standardOutput.write(data)
 
 case "install":
     let id = display(arguments.dropFirst().first)

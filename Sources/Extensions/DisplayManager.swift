@@ -390,14 +390,51 @@ final class DisplayManager: ObservableObject {
         busy = true
         message = nil
         let id = String(display.id)
+        let useHelper = FanHelperClient.shared.isReady
+        let vendor = CGDisplayVendorNumber(display.id)
+        let product = CGDisplayModelNumber(display.id)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            var (code, data) = Self.run(helper, command + [id])
-            var text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            var code: Int32 = 0
+            var text = ""
+            if useHelper {
+                let sem = DispatchSemaphore(value: 0)
+                var helperError: String?
+                if command == ["install"] {
+                    let (genCode, genData) = Self.run(helper, ["generate", id])
+                    if genCode != 0 {
+                        code = genCode
+                        text = String(decoding: genData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                    } else {
+                        DispatchQueue.main.async {
+                            FanHelperClient.shared.installDisplayOverride(vendor: vendor, product: product, data: genData) { err in
+                                helperError = err
+                                sem.signal()
+                            }
+                        }
+                        sem.wait()
+                        if let helperError { code = 1; text = helperError }
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        FanHelperClient.shared.removeDisplayOverride(vendor: vendor, product: product) { err in
+                            helperError = err
+                            sem.signal()
+                        }
+                    }
+                    sem.wait()
+                    if let helperError { code = 1; text = helperError }
+                }
+            } else {
+                let (runCode, data) = Self.run(helper, command + [id])
+                code = runCode
+                text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             let succeeded = code == 0
             if code == 0 {
-                (code, data) = Self.run(helper, follow + [id])
-                let follow = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                text = code == 0 ? text : "\(text)。\(follow)"
+                let (followCode, data) = Self.run(helper, follow + [id])
+                code = followCode
+                let followText = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                text = code == 0 ? text : (text.isEmpty ? followText : "\(text)。\(followText)")
             }
             DispatchQueue.main.async {
                 guard let self else { return }

@@ -137,6 +137,28 @@ final class FanHelperClient: ObservableObject {
         }
     }
 
+    /// 通过已安装的 root 辅助组件写入 HiDPI 覆盖配置（免输密码）。
+    func installDisplayOverride(vendor: UInt32, product: UInt32, data: Data, completion: @escaping (String?) -> Void) {
+        guard isReady else { completion("辅助组件未就绪"); return }
+        let proxy = makeConnection().remoteObjectProxyWithErrorHandler { error in
+            DispatchQueue.main.async { completion("无法连接辅助组件：\(error.localizedDescription)") }
+        } as? FanHelperProtocol
+        proxy?.installDisplayOverride(vendor: vendor, product: product, data: data) { error in
+            DispatchQueue.main.async { completion(error) }
+        }
+    }
+
+    /// 通过已安装的 root 辅助组件删除 HiDPI 覆盖配置（免输密码）。
+    func removeDisplayOverride(vendor: UInt32, product: UInt32, completion: @escaping (String?) -> Void) {
+        guard isReady else { completion("辅助组件未就绪"); return }
+        let proxy = makeConnection().remoteObjectProxyWithErrorHandler { error in
+            DispatchQueue.main.async { completion("无法连接辅助组件：\(error.localizedDescription)") }
+        } as? FanHelperProtocol
+        proxy?.removeDisplayOverride(vendor: vendor, product: product) { error in
+            DispatchQueue.main.async { completion(error) }
+        }
+    }
+
     private func send(_ override: FanConfig? = nil, completion: @escaping (String?) -> Void) {
         let payload = override ?? config
         guard payload.strategy == .auto || isRunningFromApplications else {

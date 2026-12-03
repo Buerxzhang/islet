@@ -105,7 +105,7 @@ extension Metric {
 /// 灵动岛上各项从左到右的顺序（音乐、各指标、蓝牙都可拖动）。存为名称数组：music、cpu…、bluetooth。
 enum IslandOrder {
     private static let key = "islandOrder"
-    static let standard: [String] = ["music"] + MetricOrder.standard.map { "\($0)" } + ["bluetooth"]
+    static let standard: [String] = ["music"] + MetricOrder.standard.map { "\($0)" } + ["bluetooth", "tools"]
 
     static var items: [String] {
         let defaults = UserDefaults.standard
@@ -113,7 +113,7 @@ enum IslandOrder {
         if saved.isEmpty {
             // 旧版只存了指标顺序：音乐放最前、蓝牙放最后
             let metrics = defaults.stringArray(forKey: "metricOrder") ?? []
-            saved = ["music"] + metrics + ["bluetooth"]
+            saved = ["music"] + metrics + ["bluetooth", "tools"]
         }
         var order: [String] = []
         for id in saved where standard.contains(id) && !order.contains(id) { order.append(id) }
@@ -121,6 +121,8 @@ enum IslandOrder {
         for id in standard where !order.contains(id) {
             if id == "fps", let gpu = order.firstIndex(of: "gpu") {
                 order.insert(id, at: gpu + 1)
+            } else if id == "tools" {
+                order.append(id)
             } else if let bluetooth = order.firstIndex(of: "bluetooth") {
                 order.insert(id, at: bluetooth)
             } else {
@@ -130,16 +132,16 @@ enum IslandOrder {
         return order
     }
 
-    /// 分体时的实际顺序：三个模块各成一个小胶囊，指标连在一起（合体时音乐、蓝牙可以穿插在指标之间）。
+    /// 分体时的实际顺序：各模块各成一个小胶囊，指标连在一起（合体时音乐、蓝牙、快捷控制可以穿插在指标之间）。
     static func grouped(_ order: [String]) -> [String] {
-        flatten(modules: modules(order), metrics: order.filter { $0 != "music" && $0 != "bluetooth" })
+        flatten(modules: modules(order), metrics: order.filter { $0 != "music" && $0 != "bluetooth" && $0 != "tools" })
     }
 
-    /// 三个模块的先后：按各自（指标取第一个）在顺序里出现的位置。
+    /// 模块的先后：按各自（指标取第一个）在顺序里出现的位置。
     static func modules(_ order: [String]) -> [String] {
         var result: [String] = []
         for id in order {
-            let module = id == "music" || id == "bluetooth" ? id : "metrics"
+            let module = (id == "music" || id == "bluetooth" || id == "tools") ? id : "metrics"
             if !result.contains(module) { result.append(module) }
         }
         return result

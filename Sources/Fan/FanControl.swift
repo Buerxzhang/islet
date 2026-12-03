@@ -6,7 +6,7 @@ enum FanControl {
     /// 辅助程序的 launchd 标签与 XPC 服务名。
     static let label = "local.codex.islet.fanhelper"
     /// 协议版本：不一致时提示重新安装组件。
-    static let version = 2
+    static let version = 3
     /// 只接受这个程序的连接（另有代码签名标识校验）。
     static let clientPath = "/Applications/islet.app/Contents/MacOS/islet"
     static let clientIdentifier = "local.codex.islet"
@@ -252,4 +252,8 @@ struct FanRuleEngine {
     func apply(_ config: Data, reply: @escaping (String?) -> Void)
     /// 当前状态（FanStatus 的 JSON）。
     func status(reply: @escaping (Data) -> Void)
+    /// 写入当前显示器的 HiDPI 覆盖配置（仅限带 isletGenerated 标记的配置）。
+    func installDisplayOverride(vendor: UInt32, product: UInt32, data: Data, reply: @escaping (String?) -> Void)
+    /// 删除 islet 写入的 HiDPI 覆盖配置。
+    func removeDisplayOverride(vendor: UInt32, product: UInt32, reply: @escaping (String?) -> Void)
 }

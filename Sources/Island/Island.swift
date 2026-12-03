@@ -7,7 +7,7 @@ import SwiftUI
 enum StatusItemNames {
     private static let key = "statusItemGeneration"
     private static var generation: Int { UserDefaults.standard.integer(forKey: key) }
-    static let bases = ["network", "fan", "temperature", "power", "disk", "memory", "gpu", "cpu", "spectrum", "island", "bluetooth"]
+    static let bases = ["network", "fan", "temperature", "power", "disk", "memory", "gpu", "cpu", "spectrum", "island", "bluetooth", "tools"]
 
     static func name(_ base: String, generation: Int = generation) -> String {
         generation == 0 ? "islet.\(base)" : "islet.\(base).\(generation)"
@@ -112,6 +112,17 @@ final class MetricsIslandView: NSView {
         }
     }
     var trailingSelected = false { didSet { if oldValue != trailingSelected { needsDisplay = true } } }
+    /// 快捷控制入口（与蓝牙并列的模块）；关闭时为 nil。
+    var tools: NSImage? {
+        didSet {
+            needsDisplay = true
+            needsLayout = true
+            guard (oldValue == nil) != (tools == nil) || oldValue?.size.width != tools?.size.width else { return }
+            leaving[.tools] = tools == nil ? oldValue : nil
+            beginTransition()
+        }
+    }
+    var toolsSelected = false { didSet { if oldValue != toolsSelected { needsDisplay = true } } }
     /// 左侧的音频部分（频谱视图及其宽度，含视图自带的左右各 3 点留白）。
     var audio: (view: NSView, width: CGFloat)? {
         didSet {
@@ -219,8 +230,8 @@ final class MetricsIslandView: NSView {
 
     // MARK: 几何（整体靠右排：音乐展开 / 收起时，它右边的内容不动，左边的内容随之移动）
 
-    /// 岛上的一项：音乐、某个指标、蓝牙。
-    enum Slot: Hashable { case audio, metric(Metric), trailing }
+    /// 岛上的一项：音乐、某个指标、蓝牙、快捷控制。
+    enum Slot: Hashable { case audio, metric(Metric), trailing, tools }
     /// 从左到右的排列（可在设置里拖动调整）；为空时按默认：音乐、指标、蓝牙。
     var slots: [Slot] = [] { didSet { if oldValue != slots { beginTransition() } } }
     /// 音乐部分的裁切容器：展开过程中只露出已展开的宽度，不盖住旁边的指标。
@@ -240,12 +251,30 @@ final class MetricsIslandView: NSView {
     private func edgePadding(_ slot: Slot?) -> CGFloat {
         switch slot {
         case .audio?: return audioLeadsWithCircle ? Self.padding + (roundPadding - Self.padding) * min(reveal, 1) : Self.padding
-        case .trailing?: return roundPadding
+        case .trailing?, .tools?: return roundPadding
         default: return Self.padding
         }
     }
-    private var leadingPadding: CGFloat { edgePadding(activeSlots.first) }
-    private var trailingPadding: CGFloat { activeSlots.last.map(groupTrail) ?? Self.padding }
+    private var leadingPadding: CGFloat {
+        let list = activeSlots
+        if list.first == .audio, list.count > 1 {
+            let r = min(reveal, 1)
+            let closed = edgePadding(list[1])
+            let open = audioLeadsWithCircle ? roundPadding : Self.padding
+            return closed + (open - closed) * r
+        }
+        return edgePadding(list.first)
+    }
+    private var trailingPadding: CGFloat {
+        let list = activeSlots
+        if list.last == .audio, list.count > 1 {
+            let r = min(reveal, 1)
+            let closed = groupTrail(list[list.count - 2])
+            let open = (audio?.view as? SpectrumBarsView)?.trailsWithCircle == true ? roundPadding : Self.padding
+            return closed + (open - closed) * r
+        }
+        return list.last.map(groupTrail) ?? Self.padding
+    }
     /// 音乐部分的右端：圆形播放器图标和胶囊圆头同心；没有图标（只有频谱）时按文字留白。
     private var audioTrailPadding: CGFloat {
         guard (audio?.view as? SpectrumBarsView)?.trailsWithCircle == true else { return Self.padding }
@@ -255,12 +284,13 @@ final class MetricsIslandView: NSView {
 
     /// 当前实际显示的项（没有内容的项跳过）。
     private var activeSlots: [Slot] {
-        let base: [Slot] = slots.isEmpty ? [.audio] + segments.map { .metric($0.metric) } + [.trailing] : slots
+        let base: [Slot] = slots.isEmpty ? [.audio] + segments.map { .metric($0.metric) } + [.trailing, .tools] : slots
         return base.filter { slot in
             switch slot {
             case .audio: return audio != nil
             case .metric(let metric): return segments.contains { $0.metric == metric }
             case .trailing: return trailing != nil
+            case .tools: return tools != nil
             }
         }
     }
@@ -270,17 +300,19 @@ final class MetricsIslandView: NSView {
         case .audio: return audioContent * reveal
         case .metric(let metric): return segments.first { $0.metric == metric }?.image.size.width ?? 0
         case .trailing: return trailing?.size.width ?? 0
+        case .tools: return tools?.size.width ?? 0
         }
     }
 
     private struct Placement { var slot: Slot; var rect: NSRect }
 
-    /// 分体时属于哪个小胶囊：音乐、指标、蓝牙。
+    /// 分体时属于哪个小胶囊：音乐、指标、蓝牙、快捷控制。
     private func kind(_ slot: Slot) -> Int {
         switch slot {
         case .audio: return 0
         case .metric: return 1
         case .trailing: return 2
+        case .tools: return 3
         }
     }
 
@@ -298,8 +330,26 @@ final class MetricsIslandView: NSView {
         for index in 0..<(list.count - 1) {
             let a = list[index], b = list[index + 1]
             if split, kind(a) != kind(b) {
-                let full = groupTrail(a) + Self.splitGap + groupLead(b)
-                spans.append(a == .audio || b == .audio ? full * min(reveal, 1) : full)
+                let open = groupTrail(a) + Self.splitGap + groupLead(b)
+                if a == .audio || b == .audio {
+                    let r = min(reveal, 1)
+                    let audioIndex = a == .audio ? index : index + 1
+                    let atEdge = audioIndex == 0 || audioIndex == list.count - 1
+                    if atEdge {
+                        spans.append(open * r)
+                    } else {
+                        let left = list[audioIndex - 1], right = list[audioIndex + 1]
+                        let closed: CGFloat
+                        if kind(left) != kind(right) {
+                            closed = b == .audio ? (groupTrail(left) + Self.splitGap / 2) : (Self.splitGap / 2 + groupLead(right))
+                        } else {
+                            closed = Self.gap / 2
+                        }
+                        spans.append(closed + (open - closed) * r)
+                    }
+                } else {
+                    spans.append(open)
+                }
             } else if a == .audio || b == .audio {
                 let audioIndex = a == .audio ? index : index + 1
                 let atEdge = audioIndex == 0 || audioIndex == list.count - 1
@@ -343,7 +393,7 @@ final class MetricsIslandView: NSView {
     private func target() -> Snapshot {
         var result = Snapshot()
         // 音乐收起（没在播放）时不算：只剩它时整个胶囊隐藏，不留一个空的黑胶囊
-        guard !segments.isEmpty || (audio != nil && reveal > 0) || trailing != nil else { return result }
+        guard !segments.isEmpty || (audio != nil && reveal > 0) || trailing != nil || tools != nil else { return result }
         let layout = layoutSlots()
         result.width = ceil(layout.width + leadingPadding + trailingPadding) + 6
         for item in layout.items { result.items[item.slot] = (item.rect, 1) }
@@ -483,6 +533,7 @@ final class MetricsIslandView: NSView {
         switch slot {
         case .audio: guard audio != nil else { return nil }
         case .trailing: guard trailing != nil else { return nil }
+        case .tools: guard tools != nil else { return nil }
         case .metric(let metric): guard segments.contains(where: { $0.metric == metric }) else { return nil }
         }
         return shownItems().first { $0.slot == slot }?.rect
@@ -490,6 +541,8 @@ final class MetricsIslandView: NSView {
 
     /// 蓝牙部分的范围（点击判断、面板箭头定位）。
     var trailingFrame: NSRect? { rect(of: .trailing).map { $0.insetBy(dx: -Self.gap / 2, dy: 0) } }
+    /// 快捷控制入口范围。
+    var toolsFrame: NSRect? { rect(of: .tools).map { $0.insetBy(dx: -Self.gap / 2, dy: 0) } }
 
     /// 音乐部分的点击范围（展开过半才算）。
     var audioRect: NSRect? {
@@ -581,6 +634,12 @@ final class MetricsIslandView: NSView {
         NSGraphicsContext.saveGraphicsState()
         path.addClip()
         let backdrop = shownBackdrop
+        let isClear = !glass && (backdrop.first?.alphaComponent ?? 1) < 0.01
+        let rimAlpha: Float = glass ? 1 : Float(min(1, (backdrop.first?.alphaComponent ?? 1) / 0.97))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        borderLayer.opacity = rimAlpha
+        CATransaction.commit()
         if glass {
             // 玻璃在下面；再压一层半透明黑，亮壁纸、亮窗口上白字也看得清（系统玻璃的色调压不了这么暗）
             NSColor(white: 0, alpha: 0.42).setFill()
@@ -601,7 +660,7 @@ final class MetricsIslandView: NSView {
                 NSRect(x: x - 0.5, y: (bounds.height - 12) / 2, width: 1, height: 12).fill()
             }
         }
-        let highlighted = [frames().first { $0.metric == selected }?.rect, trailingSelected ? trailingFrame : nil]
+        let highlighted = [frames().first { $0.metric == selected }?.rect, trailingSelected ? trailingFrame : nil, toolsSelected ? toolsFrame : nil]
         for rect in highlighted.compactMap({ $0 }) {
             let highlight = rect.insetBy(dx: Self.gap / 2 - 3, dy: 0).intersection(self.shape(containing: rect).insetBy(dx: 2, dy: 2))
             NSColor(white: 1, alpha: 0.16).setFill()
@@ -614,10 +673,18 @@ final class MetricsIslandView: NSView {
             case .audio: continue
             case .metric(let metric): image = segments.first { $0.metric == metric }?.image ?? leaving[item.slot]
             case .trailing: image = trailing ?? leaving[.trailing]
+            case .tools: image = tools ?? leaving[.tools]
             }
             guard let image else { continue }
             NSGraphicsContext.saveGraphicsState()
             item.rect.clip()
+            if isClear {
+                let shadow = NSShadow()
+                shadow.shadowColor = NSColor(white: 0, alpha: 0.55)
+                shadow.shadowBlurRadius = 2.0
+                shadow.shadowOffset = NSSize(width: 0, height: -0.5)
+                shadow.set()
+            }
             func put(_ image: NSImage, _ fraction: CGFloat) {
                 image.draw(in: NSRect(x: item.rect.minX, y: (item.rect.midY - image.size.height / 2).rounded(),
                                       width: image.size.width, height: image.size.height),
