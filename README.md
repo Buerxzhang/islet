@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/readme-banner.png" width="860" alt="islet：给 Mac 菜单栏加个灵动岛，系统状态、音乐频谱、蓝牙电量，免费开源">
+  <img src="docs/screenshots/readme-banner.webp" width="860" alt="islet：给 Mac 菜单栏加个灵动岛，系统状态、音乐频谱、蓝牙电量，免费开源">
 </p>
 
 <h1 align="center">islet</h1>
@@ -27,31 +27,31 @@ islet 把 CPU、内存、网速这些常看的数字，和正在播放的音乐�
 <table>
   <tr>
     <td width="170" nowrap>没有可显示的蓝牙电量</td>
-    <td><img src="docs/screenshots/island-notch-no-bluetooth.png" height="30" alt="没有可显示的蓝牙电量"></td>
+    <td><img src="docs/screenshots/island-notch-no-bluetooth.webp" height="30" alt="没有可显示的蓝牙电量"></td>
   </tr>
   <tr>
     <td width="170" nowrap>仅显示音乐与频谱</td>
-    <td><img src="docs/screenshots/island-notch-music-only.png" height="30" alt="仅显示音乐与频谱"></td>
+    <td><img src="docs/screenshots/island-notch-music-only.webp" height="30" alt="仅显示音乐与频谱"></td>
   </tr>
   <tr>
     <td width="170" nowrap>指标＋蓝牙电量<br><sub>右侧圆环是蓝牙电量</sub></td>
-    <td><img src="docs/screenshots/island-notch-metrics.png" height="30" alt="指标＋蓝牙电量"></td>
+    <td><img src="docs/screenshots/island-notch-metrics.webp" height="30" alt="指标＋蓝牙电量"></td>
   </tr>
   <tr>
     <td width="170" nowrap>其他程序出声<br><sub>显示程序图标</sub></td>
-    <td><img src="docs/screenshots/island-notch-other.png" height="30" alt="其他程序出声"></td>
+    <td><img src="docs/screenshots/island-notch-other.webp" height="30" alt="其他程序出声"></td>
   </tr>
   <tr>
     <td width="170" nowrap>播放视频<br><sub>示例中只支持播放 / 暂停</sub></td>
-    <td><img src="docs/screenshots/island-notch-video.png" height="30" alt="播放视频"></td>
+    <td><img src="docs/screenshots/island-notch-video.webp" height="30" alt="播放视频"></td>
   </tr>
   <tr>
     <td width="170" nowrap>播放音乐<br><sub>读取到封面时使用封面色</sub></td>
-    <td><img src="docs/screenshots/island-notch-music.png" height="30" alt="播放音乐"></td>
+    <td><img src="docs/screenshots/island-notch-music.webp" height="30" alt="播放音乐"></td>
   </tr>
   <tr>
     <td width="170" nowrap>音乐暂停</td>
-    <td><img src="docs/screenshots/island-notch-paused.png" height="30" alt="音乐暂停"></td>
+    <td><img src="docs/screenshots/island-notch-paused.webp" height="30" alt="音乐暂停"></td>
   </tr>
 </table>
 
@@ -62,31 +62,31 @@ islet 把 CPU、内存、网速这些常看的数字，和正在播放的音乐�
 <table>
   <tr>
     <td width="170" nowrap>没有可显示的蓝牙电量</td>
-    <td><img src="docs/screenshots/island-desktop-no-bluetooth.png" height="30" alt="没有可显示的蓝牙电量"></td>
+    <td><img src="docs/screenshots/island-desktop-no-bluetooth.webp" height="30" alt="没有可显示的蓝牙电量"></td>
   </tr>
   <tr>
     <td width="170" nowrap>仅显示音乐与频谱</td>
-    <td><img src="docs/screenshots/island-desktop-music-only.png" height="30" alt="仅显示音乐与频谱"></td>
+    <td><img src="docs/screenshots/island-desktop-music-only.webp" height="30" alt="仅显示音乐与频谱"></td>
   </tr>
   <tr>
     <td width="170" nowrap>指标＋蓝牙电量<br><sub>右侧圆环是蓝牙电量</sub></td>
-    <td><img src="docs/screenshots/island-desktop-metrics.png" height="30" alt="指标＋蓝牙电量"></td>
+    <td><img src="docs/screenshots/island-desktop-metrics.webp" height="30" alt="指标＋蓝牙电量"></td>
   </tr>
   <tr>
     <td width="170" nowrap>其他程序出声<br><sub>显示程序图标</sub></td>
-    <td><img src="docs/screenshots/island-desktop-other.png" height="30" alt="其他程序出声"></td>
+    <td><img src="docs/screenshots/island-desktop-other.webp" height="30" alt="其他程序出声"></td>
   </tr>
   <tr>
     <td width="170" nowrap>播放视频<br><sub>示例中只支持播放 / 暂停</sub></td>
-    <td><img src="docs/screenshots/island-desktop-video.png" height="30" alt="播放视频"></td>
+    <td><img src="docs/screenshots/island-desktop-video.webp" height="30" alt="播放视频"></td>
   </tr>
   <tr>
     <td width="170" nowrap>播放音乐<br><sub>读取到封面时使用封面色</sub></td>
-    <td><img src="docs/screenshots/island-desktop-music.png" height="30" alt="播放音乐"></td>
+    <td><img src="docs/screenshots/island-desktop-music.webp" height="30" alt="播放音乐"></td>
   </tr>
   <tr>
     <td width="170" nowrap>音乐暂停</td>
-    <td><img src="docs/screenshots/island-desktop-paused.png" height="30" alt="音乐暂停"></td>
+    <td><img src="docs/screenshots/island-desktop-paused.webp" height="30" alt="音乐暂停"></td>
   </tr>
 </table>
 
@@ -102,7 +102,7 @@ islet 把 CPU、内存、网速这些常看的数字，和正在播放的音乐�
 实时频谱需要 macOS 14.2 或更新版本。
 
 <p align="center">
-  <img src="docs/screenshots/music-current.png" width="300" alt="音乐面板：封面、频谱、进度和播放按钮">
+  <img src="docs/screenshots/music-current.webp" width="300" alt="音乐面板：封面、频谱、进度和播放按钮">
 </p>
 
 - 打开音乐软件就显示它的图标；播放时显示封面，颜色跟随封面，没有封面时用软件图标的颜色。
@@ -121,16 +121,16 @@ islet 把 CPU、内存、网速这些常看的数字，和正在播放的音乐�
 点播放卡片右上角的放大按钮，进入全屏频谱：
 
 <p align="center">
-  <img src="docs/screenshots/visualizer.png" width="760" alt="全屏频谱：模糊的封面背景和铺满底部的频谱">
+  <img src="docs/screenshots/visualizer.webp" width="760" alt="全屏频谱：模糊的封面背景和铺满底部的频谱">
 </p>
 
 ## 详细面板
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/screenshots/cpu-current.png" width="250" alt="CPU 面板"></td>
-    <td align="center" valign="top" width="33%"><img src="docs/screenshots/network-current.png" width="250" alt="网速面板"></td>
-    <td align="center" valign="top" width="33%"><img src="docs/screenshots/power-current.png" width="250" alt="功耗面板"></td>
+    <td align="center" valign="top" width="33%"><img src="docs/screenshots/cpu-current.webp" width="250" alt="CPU 面板"></td>
+    <td align="center" valign="top" width="33%"><img src="docs/screenshots/network-current.webp" width="250" alt="网速面板"></td>
+    <td align="center" valign="top" width="33%"><img src="docs/screenshots/power-current.webp" width="250" alt="功耗面板"></td>
   </tr>
   <tr>
     <td align="center">CPU</td>
@@ -149,7 +149,7 @@ islet 把 CPU、内存、网速这些常看的数字，和正在播放的音乐�
 ## 帧率
 
 <p align="center">
-  <img src="docs/screenshots/fps-current.png" width="300" alt="帧率面板：被测屏幕、屏幕刷新率和走势">
+  <img src="docs/screenshots/fps-current.webp" width="300" alt="帧率面板：被测屏幕、屏幕刷新率和走势">
 </p>
 
 显示前台窗口所在屏幕每秒画面变化的次数，画面静止时会变低。默认关闭，打开需要屏幕录制权限；只统计画面有没有变化，不保存、不上传。
@@ -157,7 +157,7 @@ islet 把 CPU、内存、网速这些常看的数字，和正在播放的音乐�
 ## 风扇调速
 
 <p align="center">
-  <img src="docs/screenshots/fan-curve.png" width="365" alt="设置里的温度曲线编辑器：拖动控制点设定不同温度下的转速，下方切换预设">
+  <img src="docs/screenshots/fan-curve.webp" width="365" alt="设置里的温度曲线编辑器：拖动控制点设定不同温度下的转速，下方切换预设">
 </p>
 
 - **固定**：设定一个转速。
@@ -169,7 +169,7 @@ islet 把 CPU、内存、网速这些常看的数字，和正在播放的音乐�
 ## 蓝牙电量
 
 <p align="center">
-  <img src="docs/screenshots/bluetooth-current.png" width="300" alt="蓝牙面板：已连接设备的电量圆环和其他设备">
+  <img src="docs/screenshots/bluetooth-current.webp" width="300" alt="蓝牙面板：已连接设备的电量圆环和其他设备">
 </p>
 
 - 点一下设备就能连接或断开；AirPods 分别显示左耳、右耳和充电盒电量。
@@ -177,7 +177,7 @@ islet 把 CPU、内存、网速这些常看的数字，和正在播放的音乐�
 - 电量低于设定值时发通知，岛上不显示蓝牙时也有效：
 
 <p align="center">
-  <img src="docs/screenshots/notification.png" width="460" alt="低电量通知：键盘 BKB02_1 电量低，剩余 18%">
+  <img src="docs/screenshots/notification.webp" width="460" alt="低电量通知：键盘 BKB02_1 电量低，剩余 18%">
 </p>
 
 ## 快捷控制与专注健康
@@ -192,7 +192,7 @@ islet 把 CPU、内存、网速这些常看的数字，和正在播放的音乐�
 让有刻度的鼠标滚轮像触控板一样顺滑，触控板不受影响。需要辅助功能权限。
 
 <p align="center">
-  <img src="docs/screenshots/smooth-scroll-current.png" width="520" alt="平滑滚动设置：滚动距离、平滑程度和反转滚动方向">
+  <img src="docs/screenshots/smooth-scroll-current.webp" width="520" alt="平滑滚动设置：滚动距离、平滑程度和反转滚动方向">
 </p>
 
 ### 显示器与 HiDPI
@@ -203,7 +203,7 @@ islet 把 CPU、内存、网速这些常看的数字，和正在播放的音乐�
 - 2K、带鱼屏这类系统不支持 HiDPI 的外接屏，可以一键添加 HiDPI 档位，文字更清晰（已安装风扇调速组件时免输密码）。
 
 <p align="center">
-  <img src="docs/screenshots/hidpi-current.png" width="520" alt="显示器设置：当前分辨率与实际绘制尺寸、推荐档位">
+  <img src="docs/screenshots/hidpi-current.webp" width="520" alt="显示器设置：当前分辨率与实际绘制尺寸、推荐档位">
 </p>
 
 ## 默认设置
