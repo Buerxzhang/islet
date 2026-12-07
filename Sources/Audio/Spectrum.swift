@@ -287,11 +287,16 @@ struct SpectrumLook: Equatable {
         }
     }
 
-    /// 竖条颜色；album 为专辑主色，没有时回落到 base（白 / 黑）。lighten 时把专辑色调浅（用在深色底上）。
-    func color(level: CGFloat, album: NSColor?, base: NSColor, lighten: Bool = false) -> NSColor {
+    /// 竖条颜色；album 为专辑主色，没有时回落到 base（白 / 黑）。lighten 时调浅（深色底），darken 时压深（浅色透明底）。
+    func color(level: CGFloat, album: NSColor?, base: NSColor, lighten: Bool = false, darken: Bool = false) -> NSColor {
         if tint != .white, var album {
             if lighten {
                 album = NSColor(hue: album.hueComponent, saturation: album.saturationComponent * 0.55, brightness: 1, alpha: 1)
+            } else if darken {
+                album = NSColor(hue: album.hueComponent,
+                                saturation: min(max(album.saturationComponent, 0.55), 0.9),
+                                brightness: min(album.brightnessComponent, 0.48),
+                                alpha: 1)
             }
             return album.withAlphaComponent(0.55 + 0.45 * level)
         }
@@ -388,8 +393,14 @@ final class SpectrumBarsView: NSView {
     /// 只有播放暂停（应用不支持上一首 / 下一首：语音消息、网页视频等）。
     var playPauseOnly = false { didSet { if oldValue != playPauseOnly { controlImagesKey = ""; refresh() } } }
     private var controlCommands: [NowPlayingMonitor.Command] { playPauseOnly ? [.togglePlayPause] : [.previous, .togglePlayPause, .next] }
-    /// 放在指标灵动岛里：底色由灵动岛统一画，这里不画胶囊，但按深色底配色。
-    var embedded = false { didSet { appearance = embedded ? NSAppearance(named: .darkAqua) : nil; refresh() } }
+    /// 放在指标灵动岛里：跟随灵动岛外观（有底色时深色，透明模式随菜单栏明暗）。
+    var embedded = false { didSet { refresh() } }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        controlImagesKey = ""
+        refresh()
+    }
 
     /// 正在播放的是传统音乐软件：只有这时显示暂停 / 切歌按钮，视频、网页、游戏都不显示
     var musicApp = false { didSet { if oldValue != musicApp { controlImagesKey = ""; refresh() } } }
@@ -545,8 +556,8 @@ final class SpectrumBarsView: NSView {
     func update(_ levels: [Float], audible: Bool) {
         lastLevels = levels
         lastAudible = audible
-        // 有底色时一律按深色底绘制
-        let onBackdrop = true   // 总有深色底色
+        // 透明模式随菜单栏明暗，有底色或玻璃时一律按深色底绘制
+        let onBackdrop = !embedded || AppDelegate.floatsIsland || look.backdrop.effective(floating: false) != .clear
         let dark = onBackdrop || effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let base = dark ? NSColor.white : NSColor.black
         let fg = base.withAlphaComponent(dark ? 1 : 0.85)
@@ -594,8 +605,8 @@ final class SpectrumBarsView: NSView {
                 default: return playing ? "pause.fill" : "play.fill"
                 }
             }
-            // 按钮跟频谱同色（调浅一些，深色底上更清楚）
-            let controlColor = tinted { look.color(level: 1, album: $0, base: fg, lighten: true) }.withAlphaComponent(1)
+            // 按钮跟频谱同色（深色底调浅，浅色透明底压深）
+            let controlColor = tinted { look.color(level: 1, album: $0, base: fg, lighten: dark, darken: !dark) }.withAlphaComponent(1)
             let key = symbols.joined() + "\(dark)" + controlColor.description
             for (index, control) in controlLayers.prefix(commands.count).enumerated() {
                 let frame = CGRect(x: x, y: 0, width: Self.controlWidth, height: height)
@@ -618,7 +629,7 @@ final class SpectrumBarsView: NSView {
         for index in bars.indices {
             let level = CGFloat(index < levels.count ? levels[index] : 0)
             let barX = x + CGFloat(index) * (Self.barWidth + Self.gap)
-            let main = tinted { look.color(level: 1, album: $0, base: fg, lighten: onBackdrop) }
+            let main = tinted { look.color(level: 1, album: $0, base: fg, lighten: dark, darken: !dark) }
             if look.shape == .dots {
                 bars[index].isHidden = true
                 let size = Self.barWidth, spacing = (Self.artworkSize - size * CGFloat(Self.dotCount)) / CGFloat(Self.dotCount - 1)
@@ -635,7 +646,7 @@ final class SpectrumBarsView: NSView {
             bar.isHidden = false
             let barHeight = audible ? max(2, maxHeight * level) : 2
             bar.frame = CGRect(x: barX, y: bottom, width: Self.barWidth, height: barHeight)
-            bar.backgroundColor = tinted { look.color(level: level, album: $0, base: fg, lighten: onBackdrop) }.cgColor
+            bar.backgroundColor = tinted { look.color(level: level, album: $0, base: fg, lighten: dark, darken: !dark) }.cgColor
         }
         // 播放器图标：圆形，放在最右侧，与左侧封面对称
         let iconLayer = controlLayers[3]

@@ -78,6 +78,7 @@ final class QuickControlsController: NSObject, NSPopoverDelegate {
         let text: String?
         let widest: String?
         let color: NSColor
+        let lightColor: NSColor
     }
 
     func refreshIcon() {
@@ -85,6 +86,7 @@ final class QuickControlsController: NSObject, NSPopoverDelegate {
         let hasDisabledDisplay = DisplayManager.shared.displays.contains { !$0.active }
         let timers = FocusTimerManager.shared
         let orange = NSColor(srgbRed: 1, green: 0.62, blue: 0.04, alpha: 1)
+        let lightOrange = NSColor(srgbRed: 0.85, green: 0.43, blue: 0, alpha: 1)
 
         var entries: [StatusEntry] = []
 
@@ -99,7 +101,7 @@ final class QuickControlsController: NSObject, NSPopoverDelegate {
                 text = h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
                 widest = h > 0 ? "8:88:88" : "88:88"
             }
-            entries.append(StatusEntry(symbol: "cup.and.saucer.fill", size: 9.0, text: text, widest: widest, color: orange))
+            entries.append(StatusEntry(symbol: "cup.and.saucer.fill", size: 9.0, text: text, widest: widest, color: orange, lightColor: lightOrange))
         }
 
         if let mode = timers.mode {
@@ -110,20 +112,21 @@ final class QuickControlsController: NSObject, NSPopoverDelegate {
                 case .countdown, .pomodoroFocus: return "timer"
                 }
             }()
-            let color: NSColor = {
-                if timers.isPaused { return NSColor(white: 1, alpha: 0.55) }
+            let (color, lightColor): (NSColor, NSColor) = {
+                if timers.isPaused { return (NSColor(white: 1, alpha: 0.55), NSColor(white: 0, alpha: 0.45)) }
                 switch mode {
                 case .eyeRest, .pomodoroBreak:
-                    return NSColor(srgbRed: 0.20, green: 0.82, blue: 0.45, alpha: 1)
+                    return (NSColor(srgbRed: 0.20, green: 0.82, blue: 0.45, alpha: 1),
+                            NSColor(srgbRed: 0.08, green: 0.58, blue: 0.26, alpha: 1))
                 case .countdown, .pomodoroFocus:
-                    return orange
+                    return (orange, lightOrange)
                 }
             }()
-            entries.append(StatusEntry(symbol: symbol, size: 9.5, text: timers.formattedRemaining, widest: timers.widestRemaining, color: color))
+            entries.append(StatusEntry(symbol: symbol, size: 9.5, text: timers.formattedRemaining, widest: timers.widestRemaining, color: color, lightColor: lightColor))
         }
 
         if hasDisabledDisplay {
-            entries.append(StatusEntry(symbol: "display", size: 9.5, text: nil, widest: nil, color: .white))
+            entries.append(StatusEntry(symbol: "display", size: 9.5, text: nil, widest: nil, color: .white, lightColor: NSColor(white: 0, alpha: 0.85)))
         }
 
         let image = Self.drawStatus(entries: entries)
@@ -188,10 +191,13 @@ final class QuickControlsController: NSObject, NSPopoverDelegate {
             totalW += last.text != nil ? 4 : 1
         }
 
-        return NSImage(size: NSSize(width: totalW, height: 16), flipped: false) { _ in
-            // 1. 纯白镂空 islet 胶囊 Logo
+        let image = NSImage(size: NSSize(width: totalW, height: 16), flipped: false) { _ in
+            let dark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let fg: NSColor = dark ? .white : NSColor(white: 0, alpha: 0.92)
+
+            // 1. 镂空 islet 胶囊 Logo
             let pill = NSRect(x: 0.5, y: 3.8, width: 15.0, height: 8.4)
-            NSColor.white.setFill()
+            fg.setFill()
             NSBezierPath(roundedRect: pill, xRadius: 4.2, yRadius: 4.2).fill()
 
             let ctx = NSGraphicsContext.current?.cgContext
@@ -216,21 +222,22 @@ final class QuickControlsController: NSObject, NSPopoverDelegate {
             var x = logoW
 
             // 2. 极细分隔线
-            NSColor(white: 1, alpha: 0.22).setFill()
+            NSColor(white: dark ? 1 : 0, alpha: 0.22).setFill()
             NSRect(x: x + 5, y: 3, width: 1, height: 10).fill()
             x += dividerSpan
 
-            // 3. 逐项绘制「纯白图标 + 对应倒计时」
+            // 3. 逐项绘制「图标 + 对应倒计时」
             for (index, entry) in entries.enumerated() {
                 if index > 0 {
                     x += entries[index - 1].text != nil ? 6 : 3
                 }
-                drawTinySymbol(entry.symbol, pointSize: entry.size, color: .white, in: NSRect(x: x, y: 0, width: iconW, height: 16))
+                drawTinySymbol(entry.symbol, pointSize: entry.size, color: fg, in: NSRect(x: x, y: 0, width: iconW, height: 16))
                 x += iconW
                 if let text = entry.text {
                     x += 3.5
                     let tw = widestWidths[index]
-                    let drawAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: entry.color]
+                    let drawColor = dark ? entry.color : entry.lightColor
+                    let drawAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: drawColor]
                     let textSize = (text as NSString).size(withAttributes: drawAttrs)
                     let tx = x + max(0, tw - textSize.width)
                     (text as NSString).draw(at: NSPoint(x: tx, y: (16 - textSize.height) / 2), withAttributes: drawAttrs)
@@ -239,14 +246,21 @@ final class QuickControlsController: NSObject, NSPopoverDelegate {
             }
             return true
         }
+        image.cacheMode = .never
+        return image
     }
 
     private static func drawTinySymbol(_ name: String, pointSize: CGFloat, color: NSColor, in rect: NSRect) {
         let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
         guard let sym = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
         let s = sym.size
-        sym.draw(in: NSRect(x: rect.minX + (rect.width - s.width) / 2, y: rect.minY + (rect.height - s.height) / 2, width: s.width, height: s.height))
+        let tinted = NSImage(size: s, flipped: false) { bounds in
+            sym.draw(in: bounds)
+            color.set()
+            bounds.fill(using: .sourceIn)
+            return true
+        }
+        tinted.draw(in: NSRect(x: rect.minX + (rect.width - s.width) / 2, y: rect.minY + (rect.height - s.height) / 2, width: s.width, height: s.height))
     }
 }
 
@@ -425,7 +439,7 @@ private struct QuickControlsPanelView: View {
                         Rectangle().fill(p.cardStroke).frame(height: 1)
                         HStack(spacing: 8) {
                             if timers.isHealthPaused {
-                                Text("健康提醒已暂停（\(timers.healthPauseRemainingMinutes)分后）")
+                                Text("提醒已暂停 · \(timers.healthPauseRemainingMinutes)分后恢复")
                                     .font(Typo.caption)
                                     .foregroundStyle(p.text3)
                                 Spacer()

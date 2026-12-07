@@ -30,8 +30,8 @@ enum StatusIcons {
     private static func palette() -> Palette {
         let dark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let base = dark ? NSColor.white : NSColor.black
-        return Palette(fg: base.withAlphaComponent(dark ? 1 : 0.85),
-                       dim: base.withAlphaComponent(dark ? 0.55 : 0.5))
+        return Palette(fg: base.withAlphaComponent(dark ? 1 : 0.92),
+                       dim: base.withAlphaComponent(dark ? 0.55 : 0.62))
     }
 
     private static func make(width: CGFloat, _ draw: @escaping (NSRect, Palette) -> Void) -> NSImage {
@@ -163,12 +163,14 @@ extension StatusIcons {
         // 圈外径 16（含描边），和封面一样大：在 21 高的胶囊里上下各留 2.5，排在最右时和圆头同心
         let d: CGFloat = 16, gap: CGFloat = 6
         let width = CGFloat(devices.count) * d + CGFloat(max(devices.count - 1, 0)) * gap
-        return NSImage(size: NSSize(width: max(width, 1), height: 22), flipped: false) { _ in
+        let image = NSImage(size: NSSize(width: max(width, 1), height: 22), flipped: false) { _ in
+            let dark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let fg: NSColor = dark ? .white : NSColor(white: 0, alpha: 0.92)
             for (i, dev) in devices.enumerated() {
                 let rect = NSRect(x: CGFloat(i) * (d + gap) + 1, y: 11 - (d - 2) / 2, width: d - 2, height: d - 2)
                 let track = NSBezierPath(ovalIn: rect)
                 track.lineWidth = 2
-                NSColor(white: 1, alpha: 0.18).setStroke()
+                NSColor(white: dark ? 1 : 0, alpha: dark ? 0.18 : 0.14).setStroke()
                 track.stroke()
                 if let level = dev.battery {
                     let arc = NSBezierPath()
@@ -179,19 +181,21 @@ extension StatusIcons {
                     batteryColor(level).setStroke()
                     arc.stroke()
                 }
-                // 设备图标纯白：先按模板画，再整体填白（多层符号的次要层也不会变灰）
-                if let g = glyph(dev.symbol, size: 7.5, color: .white) {
-                    let white = NSImage(size: g.size, flipped: false) { bounds in
+                // 设备图标随浅/深色菜单栏自适应（多层符号统一填成前景色）
+                if let g = glyph(dev.symbol, size: 7.5, color: fg) {
+                    let tinted = NSImage(size: g.size, flipped: false) { bounds in
                         g.draw(in: bounds)
-                        NSColor.white.set()
+                        fg.set()
                         bounds.fill(using: .sourceIn)
                         return true
                     }
-                    white.draw(in: NSRect(x: rect.midX - g.size.width / 2, y: rect.midY - g.size.height / 2, width: g.size.width, height: g.size.height))
+                    tinted.draw(in: NSRect(x: rect.midX - g.size.width / 2, y: rect.midY - g.size.height / 2, width: g.size.width, height: g.size.height))
                 }
             }
             return true
         }
+        image.cacheMode = .never
+        return image
     }
 
 }

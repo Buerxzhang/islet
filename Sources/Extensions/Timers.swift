@@ -591,7 +591,7 @@ private struct ReminderCardView: View {
 
     private var title: String {
         switch alert {
-        case .eyeCare: return eyeResting ? "正在远眺放松…" : "护眼提醒 · 20-20-20"
+        case .eyeCare: return eyeResting ? "正在远眺…" : "护眼提醒"
         case .sedentary(let mins): return "已连续坐 \(mins) 分钟"
         case .pomodoroFocusDone: return "番茄专注完成"
         case .pomodoroBreakDone: return "休息结束"
@@ -602,17 +602,15 @@ private struct ReminderCardView: View {
     private var subtitle: String {
         switch alert {
         case .eyeCare:
-            return eyeResting
-                ? "请望向 6 米外远方，倒数结束后将自动关闭并重置下一轮。"
-                : "已连续看屏幕 \(timers.eyeCareIntervalMinutes) 分钟，向 6 米外远眺 20 秒让眼睛休息。"
+            return eyeResting ? "望向远处，倒计时结束自动关闭。" : "向远处看 20 秒，放松眼睛。"
         case .sedentary:
-            return "起来接杯水、伸展一下肩颈，走动 1 分钟再继续吧。"
+            return "起身活动一下。"
         case .pomodoroFocusDone(let breakMin):
-            return "辛苦了！接下来休息 \(breakMin) 分钟吗？"
+            return "专注结束，休息 \(breakMin) 分钟。"
         case .pomodoroBreakDone:
-            return "休息完毕，可以开始新一轮专注了。"
+            return "准备开始下一轮。"
         case .countdownDone:
-            return "设定的倒计时已结束。"
+            return "计时结束。"
         }
     }
 

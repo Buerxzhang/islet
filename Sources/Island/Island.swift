@@ -150,6 +150,7 @@ final class MetricsIslandView: NSView {
     var backdrop = [NSColor(white: 0.06, alpha: 0.97)] {
         didSet {
             guard oldValue != backdrop else { return }
+            updateAppearance()
             // 换歌、换程序时底色不突变：从当前看到的颜色渐变过去（离屏渲染没有窗口，直接换）
             if window != nil { ColorFade.start(&backdropFade, from: shownBackdrop, to: backdrop) { [weak self] in self?.needsDisplay = true } }
             else { backdropFade = nil }
@@ -158,7 +159,12 @@ final class MetricsIslandView: NSView {
     }
     private var backdropFade: ColorFade?
     /// 玻璃样式（只在悬浮时）：不画底色，由悬浮窗里垫在下面的玻璃（GlassBackdrop）按 onCapsules 给的形状铺
-    var glass = false { didSet { if oldValue != glass { needsDisplay = true } } }
+    var glass = false { didSet { if oldValue != glass { updateAppearance(); needsDisplay = true } } }
+    private var isClearBackdrop: Bool { !glass && (backdrop.first?.alphaComponent ?? 1) < 0.01 }
+    private func updateAppearance() {
+        let target: NSAppearance? = isClearBackdrop ? nil : NSAppearance(named: .darkAqua)
+        if appearance != target { appearance = target }
+    }
     /// 每次绘制时报告各个小胶囊的范围（视图坐标），玻璃跟着它走；没有内容时是空数组
     var onCapsules: (([NSRect]) -> Void)?
     private var reportedCapsules: [NSRect] = []
@@ -218,10 +224,15 @@ final class MetricsIslandView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        appearance = NSAppearance(named: .darkAqua)  // 胶囊总是深色：文字按深色外观画成白色
+        updateAppearance()
         wantsLayer = true
         layer?.mask = maskLayer                      // 嵌入的频谱只显示在胶囊范围内
         layer?.addSublayer(borderLayer)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 
     required init?(coder: NSCoder) { nil }
@@ -634,7 +645,7 @@ final class MetricsIslandView: NSView {
         NSGraphicsContext.saveGraphicsState()
         path.addClip()
         let backdrop = shownBackdrop
-        let isClear = !glass && (backdrop.first?.alphaComponent ?? 1) < 0.01
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let rimAlpha: Float = glass ? 1 : Float(min(1, (backdrop.first?.alphaComponent ?? 1) / 0.97))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -654,7 +665,7 @@ final class MetricsIslandView: NSView {
         path.addClip()
         // 分隔线：音乐和相邻项之间的空隙中间（合体时）
         if reveal > 0, !split {
-            NSColor(white: 1, alpha: 0.18 * min(reveal, 1)).setFill()
+            NSColor(white: dark ? 1 : 0, alpha: 0.18 * min(reveal, 1)).setFill()
             for (a, b) in zip(items, items.dropFirst()) where a.slot == .audio || b.slot == .audio {
                 let x = (a.rect.maxX + b.rect.minX) / 2
                 NSRect(x: x - 0.5, y: (bounds.height - 12) / 2, width: 1, height: 12).fill()
@@ -663,7 +674,7 @@ final class MetricsIslandView: NSView {
         let highlighted = [frames().first { $0.metric == selected }?.rect, trailingSelected ? trailingFrame : nil, toolsSelected ? toolsFrame : nil]
         for rect in highlighted.compactMap({ $0 }) {
             let highlight = rect.insetBy(dx: Self.gap / 2 - 3, dy: 0).intersection(self.shape(containing: rect).insetBy(dx: 2, dy: 2))
-            NSColor(white: 1, alpha: 0.16).setFill()
+            NSColor(white: dark ? 1 : 0, alpha: dark ? 0.16 : 0.12).setFill()
             NSBezierPath(roundedRect: highlight, xRadius: 6, yRadius: 6).fill()
         }
         // 各项图像：过渡中只露出当前宽度、按不透明度淡入淡出
@@ -678,13 +689,6 @@ final class MetricsIslandView: NSView {
             guard let image else { continue }
             NSGraphicsContext.saveGraphicsState()
             item.rect.clip()
-            if isClear {
-                let shadow = NSShadow()
-                shadow.shadowColor = NSColor(white: 0, alpha: 0.55)
-                shadow.shadowBlurRadius = 2.0
-                shadow.shadowOffset = NSSize(width: 0, height: -0.5)
-                shadow.set()
-            }
             func put(_ image: NSImage, _ fraction: CGFloat) {
                 image.draw(in: NSRect(x: item.rect.minX, y: (item.rect.midY - image.size.height / 2).rounded(),
                                       width: image.size.width, height: image.size.height),

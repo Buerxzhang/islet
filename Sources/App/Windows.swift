@@ -377,7 +377,8 @@ struct SettingsView: View {
         .metrics: [("帧率", "是前台窗口所在屏幕每秒画面变化的次数，画面静止时会变低。")],
         .fan: [("调速", "通过未公开的接口实现，系统升级后可能失效。转速有安全下限，退出 islet 或电脑睡眠时会交还系统。遇到异常，请把调速策略切回「自动」或卸载组件。")],
         .bluetooth: [("电量", "由系统读取蓝牙设备上报的电量。各设备的协议不同，部分设备可能读不到或不准。")],
-        .displays: [("HiDPI", "需要输入管理员密码写入系统配置，并且要显示器支持。打开后如果显示异常，请关掉它。")],
+        .reminders: [("计时重置", "离开、锁屏或休眠超过 3 分钟会自动重置护眼与久坐计时。")],
+        .displays: [("HiDPI", "需显示器支持，未安装风扇组件时需输密码；显示异常请关闭。")],
     ]
 
     @ViewBuilder private func pageNotes(_ p: Palette, _ notes: [(String, String)]) -> some View {
@@ -532,7 +533,7 @@ struct SettingsView: View {
             }
             divider(p)
             // 样式：胶囊底色；玻璃仅在悬浮模式可选，透明仅在菜单栏模式可选
-            row(p, "样式", "「渐变」未播时为深蓝，播歌时随封面变色",
+            row(p, "样式", "「渐变」默认深蓝，播放时随封面变色",
                 icon: "paintpalette", tint: Color(hex: 0xFF9F0A)) {
                 let stored = SpectrumLook.current.backdrop
                 let available = SpectrumLook.Backdrop.available(floating: AppDelegate.floatsIsland)
@@ -1097,7 +1098,7 @@ struct SettingsView: View {
 
     private func remindersSection(_ p: Palette) -> some View {
         section(p, "护眼、久坐与番茄钟") {
-            row(p, "护眼提醒（20-20-20）", "每间隔一段时间提醒远眺 20 秒", icon: "eye.fill", tint: Color(hex: 0x30D158)) {
+            row(p, "护眼提醒", "定时提醒远眺 20 秒", icon: "eye.fill", tint: Color(hex: 0x30D158)) {
                 Toggle2(isOn: timers.eyeCareEnabled) { timers.eyeCareEnabled = $0 }
             }
             if timers.eyeCareEnabled {
@@ -1114,7 +1115,7 @@ struct SettingsView: View {
                 }
             }
             divider(p)
-            row(p, "久坐提醒", "连续使用电脑到达设定时长时提醒起身", icon: "figure.walk", tint: Color(hex: 0x0A84FF)) {
+            row(p, "久坐提醒", "久坐时提醒起身活动", icon: "figure.walk", tint: Color(hex: 0x0A84FF)) {
                 Toggle2(isOn: timers.sedentaryEnabled) { timers.sedentaryEnabled = $0 }
             }
             if timers.sedentaryEnabled {
@@ -1133,30 +1134,25 @@ struct SettingsView: View {
                 }
             }
             divider(p)
-            row(p, "番茄钟专注时长", nil, icon: "timer", tint: Color(hex: 0xFF9F0A)) {
+            row(p, "专注时长", nil, icon: "timer", tint: Color(hex: 0xFF9F0A)) {
                 Segmented(options: [(25, "25 分"), (35, "35 分"), (45, "45 分")],
                           selection: timers.pomodoroWorkMinutes) { timers.pomodoroWorkMinutes = $0 }
                     .frame(width: SettingsLayout.control)
             }
             divider(p)
-            row(p, "番茄钟休息时长", nil, icon: "leaf.fill", tint: Color(hex: 0x30D158)) {
+            row(p, "休息时长", nil, icon: "leaf.fill", tint: Color(hex: 0x30D158)) {
                 Segmented(options: [(5, "5 分"), (10, "10 分"), (15, "15 分")],
                           selection: timers.pomodoroBreakMinutes) { timers.pomodoroBreakMinutes = $0 }
                     .frame(width: SettingsLayout.control)
             }
             divider(p)
-            row(p, "专注时自动保持唤醒", "番茄专注期间不自动锁屏，结束后恢复", icon: "cup.and.saucer.fill", tint: Color(hex: 0xFF9F0A)) {
+            row(p, "专注时保持唤醒", "期间不锁屏，结束后恢复", icon: "cup.and.saucer.fill", tint: Color(hex: 0xFF9F0A)) {
                 Toggle2(isOn: timers.pomodoroKeepAwake) { timers.pomodoroKeepAwake = $0 }
             }
             divider(p)
-            row(p, "到点提示音", "关闭后仅在灵动岛下方静默弹出卡片", icon: "speaker.wave.2.fill", tint: Color(hex: 0xBF5AF2)) {
+            row(p, "提示音", nil, icon: "speaker.wave.2.fill", tint: Color(hex: 0xBF5AF2)) {
                 Toggle2(isOn: timers.soundEnabled) { timers.soundEnabled = $0 }
             }
-            divider(p)
-            Text("锁屏、休眠或离开电脑 3 分钟以上会自动重置护眼与久坐计时。")
-                .font(Typo.settingsCaption)
-                .foregroundStyle(p.text3)
-                .padding(.vertical, 8)
         }
     }
 

@@ -984,7 +984,7 @@ struct KeepAwakeCard: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Segmented(options: KeepAwake.Duration.allCases.map { ($0, $0.label) },
                                   selection: keepAwake.duration) { keepAwake.set($0) }
-                        Text(keepAwake.duration == .always ? "防睡眠且保持屏幕常亮，重启 islet 后也保持" : "防睡眠且保持屏幕常亮，适合下载、渲染或演示")
+                        Text(keepAwake.duration == .always ? "防止休眠和息屏，重启后仍保持" : "防止休眠和息屏")
                             .font(Typo.caption).foregroundStyle(p.text3)
                     }
                 }
