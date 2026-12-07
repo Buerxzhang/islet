@@ -88,9 +88,10 @@
     range: "5 分", killed: new Set(), strategy: "自动", preset: "均衡", awake: "关闭", awakeUntil: 0, awakeScreen: false, quit: false,
   };
   // 设置窗口里的选项（演示用），改了实时反映到灵动岛
-  const SET = { page: "灵动岛", metsOpen: false, float: true, leftmost: true, bg: "渐变", other: true, collapse: "10 秒",
+  const SET = { page: "灵动岛", metsOpen: false, float: true, leftmost: true, bg: "纯黑", other: true, collapse: "10 秒",
     shape: "竖条", color: "专辑色", spin: true, buttons: true, sens: "标准", smooth: false, dist: "中", soft: "中",
     hidpi: false, login: false, rate: "1 秒", autoUpdate: true,
+    eyeCare: false, eyeInt: "20 分", sedentary: false, sedInt: "45 分", pomoWork: "25 分", pomoBreak: "5 分", pomoAwake: false, timerSound: true,
     fanBasis: "平均温度", netMode: "自动", netUnit: "MB/s", btAlert: true, btLevel: "20%",
     fullFloat: false, freeDrag: false, reverse: false, rank: "8", tempUnit: "℃", monthStart: 1,
     // 提醒规则：和软件首次使用时一样，温度 ≥ 95° 持续 1 分钟（开）、CPU ≥ 90% 持续 3 分钟（关）
@@ -148,7 +149,7 @@
     $("#v-mem").textContent = S.mem.toFixed(1) + "G";
     $("#v-pwr").textContent = Math.round(S.pwr) + "W";
     if (S.awake !== "关闭" && S.awakeUntil && Date.now() > S.awakeUntil) S.awake = "关闭";
-    $("#l-pwr").textContent = S.awake === "关闭" ? "PWR" : "AWAKE";
+    $("#l-pwr").textContent = "PWR";
     $("#v-fan").textContent = Math.round(S.fan);
     $("#v-fps").textContent = Math.round(S.fps);
     $("#v-disk").textContent = S.diskUsed + "%";
@@ -161,13 +162,17 @@
     const t = tracks[S.track];
     $(".island .cover").style.background = `linear-gradient(135deg, ${t.from}, ${t.via} 55%, ${t.to})`;
     $(".island .pp").innerHTML = S.playing ? ICON.pause : ICON.play;
-    // 底色（和软件一致）：渐变——从左往右过渡到黑，起点播放时是专辑色、没播放时是主题蓝 #0096d6 的深色版；黑色；玻璃只在悬浮时（菜单栏里按黑色）
-    const glass = SET.bg === "玻璃" && SET.float;
-    const bg = glass ? "rgba(0,0,0,0.42)" : SET.bg !== "黑色"   // 不悬浮时的玻璃按渐变画
-      ? `linear-gradient(90deg, ${S.playing ? `color-mix(in srgb, ${t.via} 70%, #000)` : "#004b6b"} 0%, #0f0f10 100%)` : "#000";
+    // 底色（和软件一致）：纯黑（默认）；渐变（播放时是专辑色、没播放时是主题蓝 #004b6b）；玻璃（悬浮时）；透明（菜单栏时，与玻璃成对联动）
+    const effBg = (SET.float && SET.bg === "透明") ? "玻璃" : (!SET.float && SET.bg === "玻璃") ? "透明" : SET.bg;
+    const glass = effBg === "玻璃" && SET.float;
+    const isClear = effBg === "透明" && !SET.float;
+    const bg = glass ? "rgba(0,0,0,0.42)" : isClear ? "transparent"
+      : effBg === "渐变"
+        ? `linear-gradient(90deg, ${S.playing ? `color-mix(in srgb, ${t.via} 70%, #000)` : "#004b6b"} 0%, #0f0f10 100%)`
+        : "#0f0f10";
     island.classList.toggle("glass", glass);
     island.style.setProperty("--ibg", bg);   // 分体时每个小胶囊用同一个底色（按整条胶囊铺开，见 alignBackdrop）
-    island.style.background = SET.split ? "transparent" : bg;
+    island.style.background = (SET.split || isClear) ? "transparent" : bg;
     island.classList.toggle("float", SET.float);
     island.classList.toggle("split", SET.split);
     if (!SET.float || !SET.freeDrag) Object.assign(island.style, { left: "", top: "", transform: "" });
@@ -570,16 +575,18 @@
   // 改动实时作用到菜单栏的灵动岛；“显示内容”用开关显示 / 隐藏，按住拖动调整顺序
   const win = h(`<section class="win settings closed" id="settings"><div class="tb"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><span class="ttl">islet 设置</span></div><div class="wb"><nav class="side"></nav><div class="sep-v"></div><div class="content"></div></div></section>`);
   $("main.desktop").appendChild(win);
-  // 侧栏分三组：灵动岛和它的各个模块 / 扩展功能、通用 / 关于（和软件的 SettingsPage.groups 一致）
+  // 侧栏分三组：灵动岛与监控 / 实用工具 / 应用（和软件的 SettingsPage.groups 一致）
   const PAGES = [["灵动岛", "#5e5ce6", '<rect x="3" y="8" width="18" height="8" rx="4"/>'],
     ["音乐", "#ff375f", '<path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/>'],
     ["系统指标", "#30d158", '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l3-4"/>'],
     ["风扇", "#30b0c7", '<circle cx="12" cy="12" r="1.5"/><path d="M12 10.5C11 6 12 3 15 3s3 4-3 7.5zM13.5 12c4.5-1 7.5 0 7.5 3s-4 3-7.5-3zM12 13.5c1 4.5 0 7.5-3 7.5s-3-4 3-7.5zM10.5 12C6 13 3 12 3 9s4-3 7.5 3z"/>'],
     ["蓝牙电量", "#0a84ff", '<rect x="6.5" y="2.5" width="11" height="19" rx="5.5"/><path stroke-width="1.4" d="M9.1 9.8L14.9 14.2 12 16.6V7.4l2.9 2.4L9.1 14.2"/>'],
-    ["扩展功能", "#bf5af2", '<path d="M10 4h4v3a2 2 0 1 0 0 0h3v4h-1a2 2 0 1 0 0 4h1v4h-4v-1a2 2 0 1 0-4 0v1H6v-4h1a2 2 0 1 0 0-4H6V7h4z" fill="#fff" stroke="none"/>'],
+    ["专注与健康", "#ff9f0a", '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 3h6"/>'],
+    ["显示器", "#bf5af2", '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/>'],
+    ["鼠标", "#0a84ff", '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 6.5v4"/>'],
     ["通用", "#8e8e93", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'],
     ["关于", "#ff9f0a", '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/>']];
-  const PAGE_SEP = new Set([5, 7]);   // 这几页前面画分隔线
+  const PAGE_SEP = new Set([5, 8]);   // 这几页前面画分隔线
   // 图标：和软件的 IconTile、面板标题一样，只画彩色线条图标、不带底块（原来白色的填充改成同色）
   const tile = (color, path, size = 30) => `<span class="tile" style="color:${color};width:${size}px;height:${size}px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path.replaceAll("#fff", "currentColor")}</svg></span>`;
   const tg = (key) => `<span class="tg${SET[key] ? " on" : ""}" data-set="${key}"></span>`;
@@ -671,8 +678,11 @@
         row("胶囊形态", "",
           `<div class="sg" style="width:140px"><button data-split="1" class="${SET.split ? "sel" : ""}">分体</button><button data-split="0" class="${SET.split ? "" : "sel"}">合并</button></div>`,
           tile("#bf5af2", '<rect x="3" y="7" width="8" height="10" rx="3"/><rect x="13" y="7" width="8" height="10" rx="3"/>')),
-        row("样式", SET.float ? "" : "「玻璃」仅在悬浮模式生效",
-          `<div class="sg" style="width:200px">${["渐变", "黑色", "玻璃"].map((o) => o === "玻璃" && !SET.float ? `<button class="dis" disabled>${o}</button>` : `<button data-set="bg" data-v="${o}" class="${(SET.bg === "玻璃" && !SET.float ? "渐变" : SET.bg) === o ? "sel" : ""}">${o}</button>`).join("")}</div>`,
+        row("样式", "「渐变」默认深蓝，播放时随封面变色",
+          `<div class="sg" style="width:180px">${(SET.float ? ["纯黑", "渐变", "玻璃"] : ["纯黑", "渐变", "透明"]).map((o) => {
+            const cur = (SET.float && SET.bg === "透明") ? "玻璃" : (!SET.float && SET.bg === "玻璃") ? "透明" : SET.bg;
+            return `<button data-set="bg" data-v="${o}" class="${cur === o ? "sel" : ""}">${o}</button>`;
+          }).join("")}</div>`,
           tile("#ff9f0a", '<circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="10" r="1"/>')))) +
       `<div class="section" data-list="1"><div class="sh">显示内容</div>${displayList()}` +
 
@@ -696,15 +706,28 @@
       : `文字更清晰，显卡负担稍高（按 ${px.join("×")} 绘制）`;
     return `${modeSize(m)} ${hi ? "HiDPI" : "普通"} · 60Hz` + (note ? "<br>" + note : "");
   }
-  function extPage() {
+  function remindersPage() {
+    return section("护眼、久坐与番茄钟", join(
+      row("护眼提醒", "定时提醒远眺 20 秒", tg("eyeCare"), tile("#30d158", '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="3"/>')),
+      SET.eyeCare ? row("护眼间隔", "", sg("eyeInt", ["20 分", "30 分", "45 分"], 170)) : "",
+      row("久坐提醒", "久坐时提醒起身活动", tg("sedentary"), tile("#0a84ff", '<circle cx="12" cy="5" r="1.5"/><path d="M9 21l2-6 3 2v4M13 10l-3 4M13 10l3 2"/>')),
+      SET.sedentary ? row("久坐间隔", "", sg("sedInt", ["30 分", "45 分", "60 分"], 170)) : "",
+      row("专注时长", "", sg("pomoWork", ["25 分", "35 分", "45 分"], 170), tile("#ff9f0a", '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 3h6"/>')),
+      row("休息时长", "", sg("pomoBreak", ["5 分", "10 分", "15 分"], 170), tile("#30d158", '<path d="M11 20A7 7 0 0 1 4 13c0-5 7-9 16-9 0 9-4 16-9 16z"/>')),
+      row("专注时保持唤醒", "期间不锁屏，结束后恢复", tg("pomoAwake"), tile("#ff9f0a", '<path d="M17 8h1a3 3 0 0 1 0 6h-1M3 8h14v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8z"/>')),
+      row("提示音", "", tg("timerSound"), tile("#bf5af2", '<path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>'))));
+  }
+  function displaysPage() {
+    return section("显示器", join(
+      row("外接显示器 · 27 英寸", displaySubtitle(), `<span class="btns"><span class="muted" style="font-size:13px;color:var(--pn-text2)">HiDPI 支持</span>${tg("hidpi")}</span>`, tile("#64d2ff", '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/>')),
+      (modes().length ? `<div class="modes">${modes().map(([m, tag]) => `<span class="mode${m === curMode() ? " sel" : ""}" data-mode="${m}"><b>${modeSize(m)}</b><small>${tag}</small><i>${scaleOf(m)}</i></span>`).join("")}</div>` : "")));
+  }
+  function mousePage() {
     return section("鼠标滚动", join(
-        row("平滑滚动", "", tg("smooth"), tile("#0a84ff", '<rect x="7" y="3" width="10" height="18" rx="5" fill="#fff" stroke="none"/><path d="M12 6.5v4" stroke="#0a84ff"/>')),
-        SET.smooth ? row("滚动距离", "", sg("dist", ["短", "中", "长"], 170)) : "",
-        SET.smooth ? row("平滑程度", "", sg("soft", ["低", "中", "高"], 170)) : "",
-        SET.smooth ? row("反转滚动方向", "不影响触控板", tg("reverse")) : "")) +
-      section("显示器", join(
-        row("外接显示器 · 27 英寸", displaySubtitle(), `<span class="btns"><span class="muted" style="font-size:13px;color:var(--pn-text2)">HiDPI 支持</span>${tg("hidpi")}</span>`, tile("#64d2ff", '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/>')),
-        (modes().length ? `<div class="modes">${modes().map(([m, tag]) => `<span class="mode${m === curMode() ? " sel" : ""}" data-mode="${m}"><b>${modeSize(m)}</b><small>${tag}</small><i>${scaleOf(m)}</i></span>`).join("")}</div>` : "")));
+      row("平滑滚动", "", tg("smooth"), tile("#0a84ff", '<rect x="7" y="3" width="10" height="18" rx="5" fill="#fff" stroke="none"/><path d="M12 6.5v4" stroke="#0a84ff"/>')),
+      SET.smooth ? row("滚动距离", "", sg("dist", ["短", "中", "长"], 170)) : "",
+      SET.smooth ? row("平滑程度", "", sg("soft", ["低", "中", "高"], 170)) : "",
+      SET.smooth ? row("反转滚动方向", "不影响触控板", tg("reverse")) : ""));
   }
   // 各指标的默认阈值、可选阈值和单位（和软件的 AlertRule 一致）
   const RULE_KINDS = { CPU: [90, [50, 70, 80, 90, 95], "%"], GPU: [90, [50, 70, 80, 90, 95], "%"], 温度: [95, [70, 80, 85, 90, 95, 100], "°"],
@@ -728,7 +751,7 @@
   }
   let checking = false;
   function aboutPage() {
-    return `<div class="about"><img src="icon-b1a28c54b977.png" alt=""><div><div><b>islet</b> <small>v1.4.3 (82)</small></div><div class="sub">菜单栏里的灵动岛</div></div></div>` +
+    return `<div class="about"><img src="icon-b1a28c54b977.png" alt=""><div><div><b>islet</b> <small>v1.4.7 (86)</small></div><div class="sub">菜单栏里的灵动岛</div></div></div>` +
       section("项目", row("Buerxzhang / islet", "GitHub 开源项目", `<span class="btns"><a class="pbtn" href="./">官网</a><a class="pbtn" href="https://github.com/Buerxzhang/islet" target="_blank" rel="noopener">GitHub</a><a class="pbtn" href="https://github.com/Buerxzhang/islet" target="_blank" rel="noopener">★ Star</a></span>`, tile("#1d1d1f", '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>'))) +
       section("更新", join(
         row(checking ? "软件更新" : "已是最新版本", checking ? "正在查询 GitHub…" : "", btn(checking ? "检查中…" : "检查更新", 'data-check="1"'), tile("#0a84ff", '<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/>')),
@@ -743,14 +766,15 @@
     系统指标: [["帧率", "是前台窗口所在屏幕每秒画面变化的次数，画面静止时会变低。"]],
     风扇: [["调速", "通过未公开的接口实现，系统升级后可能失效。转速有安全下限，退出 islet 或电脑睡眠时会交还系统。遇到异常，请把调速策略切回「自动」或卸载组件。"]],
     蓝牙电量: [["电量", "由系统读取蓝牙设备上报的电量。各设备的协议不同，部分设备可能读不到或不准。"]],
-    扩展功能: [["HiDPI", "需要输入管理员密码写入系统配置，并且要显示器支持。打开后如果显示异常，请关掉它。"]],
+    专注与健康: [["计时重置", "离开、锁屏或休眠超过 3 分钟会自动重置护眼与久坐计时。"]],
+    显示器: [["HiDPI", "需显示器支持，未安装风扇组件时需输密码；显示异常请关闭。"]],
   };
   const pageNotes = (page) => (NOTES[page] ? `<div class="pnotes">${NOTES[page].map(([t, x]) => `<p><b>「${t}」</b>${x}</p>`).join("")}</div>` : "");
   function renderSettings() {
     win.querySelector(".side").innerHTML = PAGES.map(([name, color, path], i) => (PAGE_SEP.has(i) ? '<div class="sep"></div>' : "") +
-      `<div class="nav${SET.page === name ? " sel" : ""}" data-page="${name}">${tile(color, path, 24)}<span>${name}</span>${name === "关于" ? "<small>v1.4.3</small>" : ""}</div>`).join("");
+      `<div class="nav${SET.page === name ? " sel" : ""}" data-page="${name}">${tile(color, path, 24)}<span>${name}</span>${name === "关于" ? "<small>v1.4.7</small>" : ""}</div>`).join("");
     const content = win.querySelector(".content"), scroll = content.scrollTop;
-    content.innerHTML = `<h3>${SET.page}</h3>` + { 灵动岛: islandPage, 扩展功能: extPage, 通用: generalPage, 关于: aboutPage, ...pageFns }[SET.page]() + pageNotes(SET.page);
+    content.innerHTML = `<h3>${SET.page}</h3>` + { 灵动岛: islandPage, 专注与健康: remindersPage, 显示器: displaysPage, 鼠标: mousePage, 通用: generalPage, 关于: aboutPage, ...pageFns }[SET.page]() + pageNotes(SET.page);
     content.scrollTop = scroll;
   }
   // 设置窗口和软件一样固定 720 宽（不再跟着岛变宽）
@@ -1178,7 +1202,7 @@
   const DOCK = [
     { tip: "islet", open: "about", img: true },
     { tip: "islet 设置", page: "灵动岛", color: "#8e8e93", path: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>' },
-    { tip: "扩展功能：平滑滚动、HiDPI", page: "扩展功能", color: "#bf5af2", path: '<path d="M10 4h4v3a2 2 0 1 0 0 0h3v4h-1a2 2 0 1 0 0 4h1v4h-4v-1a2 2 0 1 0-4 0v1H6v-4h1a2 2 0 1 0 0-4H6V7h4z" fill="#fff" stroke="none"/>' },
+    { tip: "专注与健康：番茄钟、护眼与久坐", page: "专注与健康", color: "#ff9f0a", path: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 3h6"/>' },
     { tip: "常见问题", open: "faq", color: "#ff9f0a", path: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8M12 16.8h.01"/>' },
     "gap",
     { tip: "GitHub 源码", href: "https://github.com/Buerxzhang/islet", color: "#1d1d1f", path: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>' },

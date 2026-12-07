@@ -154,6 +154,9 @@ enum RenderTargets {
             view.split = launchArguments.contains("split")
             view.segments = state.segments
             view.trailing = state.trailing
+            if !state.segments.isEmpty {
+                view.tools = QuickControlsController.shared.currentImage
+            }
             var bars: SpectrumBarsView?
             if let kind = state.audio {
                 let b = makeBars(kind)
@@ -162,7 +165,7 @@ enum RenderTargets {
                 view.audioLeadsWithCircle = b.leadsWithCircle
                 view.backdrop = SpectrumLook(backdrop: .gradient).backdropColors(tint: b.effectiveTint)
             } else {
-                view.backdrop = SpectrumLook(backdrop: .gradient).backdropColors(tint: nil)   // 没播放：默认的主题蓝渐变
+                view.backdrop = SpectrumLook(backdrop: .black).backdropColors(tint: nil)   // 没播放：默认的纯黑
             }
             // 先定高度再取宽度：两端圆形的留白按高度计算，高度为 0 时宽度会少算
             view.frame = NSRect(x: 0, y: 0, width: 10, height: rowHeight)
