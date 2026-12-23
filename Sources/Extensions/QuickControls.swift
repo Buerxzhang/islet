@@ -195,26 +195,26 @@ final class QuickControlsController: NSObject, NSPopoverDelegate {
             let dark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let fg: NSColor = dark ? .white : NSColor(white: 0, alpha: 0.92)
 
-            // 1. 镂空 islet 胶囊 Logo
-            let pill = NSRect(x: 0.5, y: 3.8, width: 15.0, height: 8.4)
+            // 1. 1:1 镂空圆角方 islet Logo
+            let badge = NSRect(x: 0.25, y: 0.25, width: 15.5, height: 15.5)
             fg.setFill()
-            NSBezierPath(roundedRect: pill, xRadius: 4.2, yRadius: 4.2).fill()
+            NSBezierPath(roundedRect: badge, xRadius: 4.0, yRadius: 4.0).fill()
 
             let ctx = NSGraphicsContext.current?.cgContext
             ctx?.saveGState()
             ctx?.setBlendMode(.clear)
-            NSBezierPath(ovalIn: NSRect(x: 2.3, y: 6.4, width: 3.2, height: 3.2)).fill()
+            NSBezierPath(ovalIn: NSRect(x: 2.15, y: 6.45, width: 3.1, height: 3.1)).fill()
 
             let line = NSBezierPath()
-            line.lineWidth = 1.3
+            line.lineWidth = 1.45
             line.lineCapStyle = .round
             line.lineJoinStyle = .round
-            line.move(to: NSPoint(x: 6.6, y: 8.0))
-            line.line(to: NSPoint(x: 8.2, y: 8.0))
-            line.line(to: NSPoint(x: 9.3, y: 9.8))
-            line.line(to: NSPoint(x: 10.6, y: 6.1))
-            line.line(to: NSPoint(x: 11.7, y: 8.0))
-            line.line(to: NSPoint(x: 13.4, y: 8.0))
+            line.move(to: NSPoint(x: 6.5, y: 8.0))
+            line.line(to: NSPoint(x: 8.1, y: 8.0))
+            line.line(to: NSPoint(x: 9.3, y: 10.5))
+            line.line(to: NSPoint(x: 10.7, y: 5.4))
+            line.line(to: NSPoint(x: 11.9, y: 8.0))
+            line.line(to: NSPoint(x: 13.6, y: 8.0))
             line.stroke()
             ctx?.restoreGState()
 
